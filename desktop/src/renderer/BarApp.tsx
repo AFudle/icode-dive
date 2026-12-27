@@ -391,7 +391,9 @@ export default function BarApp() {
       const agentModel =
         agentProvider === 'deepseek'
           ? snapshot.settings.deepseekModel
-          : snapshot.settings.plannerModel;
+          : agentProvider === 'qwen'
+            ? snapshot.settings.qwenModel
+            : snapshot.settings.plannerModel;
       await controller.startAgent(
         { planner: agentProvider, model: agentModel || undefined },
         { inputDeviceId },

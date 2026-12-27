@@ -256,7 +256,8 @@ export const en = {
   'settings.error.realtimeProviderRequired': 'Choose a realtime provider for Realtime mode.',
   'settings.error.providerSettingsTooLong': 'provider settings are too long',
   'settings.error.liveFpsRange': 'liveFps must be between 0 and 60',
-  'settings.error.qwenWorkspaceRequired': 'Qwen-Omni-Realtime requires a Workspace ID (starts with ws-).',
+  'settings.error.qwenWorkspaceRequired': 'Qwen requires a Workspace ID (starts with ws-).',
+  'settings.error.qwenWorkspaceInvalid': 'Workspace ID may contain only letters, digits and hyphens.',
   'settings.error.inputDeviceIdTooLong': 'microphone device id is too long',
 
   // Onboarding
@@ -309,7 +310,7 @@ export const en = {
   'onboarding.env.checkAll': 'Check all',
   'onboarding.env.platformBridge': 'Platform: {platform} · bridge: {bridge}',
   'onboarding.model.lead':
-    'Choose a voice mode and connect the matching model. Agent mode uses MiniMax; Realtime mode uses Qwen or Gemini.',
+    'Choose a voice mode and connect the matching model. Agent mode supports MiniMax, DeepSeek and Qwen; Realtime mode uses Qwen or Gemini.',
   'onboarding.model.cardTitle': 'Realtime model (Qwen / Gemini)',
   'onboarding.model.optionalHint': 'Used when voice mode is Realtime.',
   'onboarding.model.mockHint':
@@ -331,6 +332,8 @@ export const en = {
   'onboarding.field.workspaceId': 'Workspace ID',
   'onboarding.field.workspaceIdHint':
     'Starts with ws-. You can also paste the workspace URL.',
+  'onboarding.field.qwenWorkspaceHint':
+    'Alibaba Cloud Bailian Workspace ID (starts with ws-). Shared by the Qwen planner, ASR and TTS.',
   'onboarding.field.region': 'Region',
   'onboarding.video.title': 'Let the model see my screen',
   'onboarding.video.description':
@@ -406,7 +409,7 @@ export const en = {
   'settings.mode.cardHint':
     'Choose how the Dive Bar talks and plans. Stop the active session before switching modes.',
   'settings.mode.aria': 'Voice mode',
-  'settings.mode.agentTitle': 'Agent (MiniMax / DeepSeek)',
+  'settings.mode.agentTitle': 'Agent (MiniMax / DeepSeek / Qwen)',
   'settings.mode.agentHint':
     'Push-to-talk: speech → chosen planner with tools → spoken reply. Best for multi-step desktop tasks.',
   'settings.mode.realtimeTitle': 'Realtime (Qwen / Gemini)',
@@ -415,13 +418,15 @@ export const en = {
   'settings.model.cardTitle': 'Realtime model',
   'settings.planner.cardTitle': 'Voice agent provider',
   'settings.planner.cardHint':
-    'One provider preset covers the turn-based planner, speech-to-text and text-to-speech. Each provider uses its own API key stored in OS secure storage.',
+    'One provider preset covers the turn-based planner, speech-to-text and text-to-speech. Each provider uses its own API key stored in OS secure storage; Qwen also uses a Bailian Workspace ID.',
   'settings.agentProvider.aria': 'Agent provider',
   'settings.agentProvider.choose': 'Choose a provider',
   'settings.agentProvider.minimaxName': 'MiniMax',
   'settings.agentProvider.minimaxHint': 'MiniMax M4 planner + ASR 1.0 + TTS (default)',
   'settings.agentProvider.deepseekName': 'DeepSeek',
   'settings.agentProvider.deepseekHint': 'DeepSeek Flash planner + DeepSeek ASR/TTS (experimental)',
+  'settings.agentProvider.qwenName': 'Qwen',
+  'settings.agentProvider.qwenHint': 'Qwen3.8-Max planner + Qwen Audio 3.1 ASR/TTS (quality-first)',
   'settings.field.plannerBaseUrl': 'MiniMax base URL',
   'settings.field.plannerBaseUrlHint': 'China platform: https://api.minimaxi.com/v1 · Global: https://api.minimax.io/v1',
   'settings.field.plannerModel': 'Planner model',
@@ -437,6 +442,19 @@ export const en = {
   'settings.field.deepseekApiKey': 'DeepSeek API key',
   'settings.field.deepseekApiKeyHint':
     'Used for DeepSeek planner, speech-to-text and text-to-speech. Separate from your MiniMax key.',
+  'settings.field.qwenModel': 'Qwen planner model',
+  'settings.field.qwenModelHint': 'Default: qwen3.8-max (vision + tools, 1M context, thinking required)',
+  'settings.field.qwenReasoningEffort': 'Reasoning effort',
+  'settings.field.qwenReasoningEffortHint': 'low (fastest) · medium (default) · xhigh (deepest)',
+  'settings.field.qwenAsrModel': 'Qwen ASR model',
+  'settings.field.qwenAsrModelHint': 'Default: qwen-audio-3.1-asr-flash',
+  'settings.field.qwenTtsModel': 'Qwen TTS model',
+  'settings.field.qwenTtsModelHint': 'Default: qwen-audio-3.1-tts-plus (streaming PCM)',
+  'settings.field.qwenTtsVoice': 'Qwen TTS voice',
+  'settings.field.qwenTtsVoiceHint': 'Default: longanhuan_v3.1',
+  'settings.field.qwenWorkspaceHint': 'Alibaba Cloud Bailian Workspace ID (starts with ws-). Used by the Qwen planner, ASR and TTS; shared with Qwen realtime.',
+  'settings.field.qwenApiKey': 'Qwen API key',
+  'settings.field.qwenApiKeyHint': 'Alibaba Cloud Bailian API key for Qwen planner, speech-to-text and text-to-speech. Stored separately from your other keys.',
   'settings.model.cardHint':
     'Optional realtime path: one realtime model drives audio, optional active-window frames and policy-gated tool calls. Used when Voice mode is Realtime.',
   'settings.model.stepChooseProvider': '1. Choose a provider',

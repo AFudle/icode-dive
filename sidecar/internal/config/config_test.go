@@ -52,6 +52,14 @@ func TestDefaultConfigIncludesProviderPresets(t *testing.T) {
 		cfg.DeepSeekAPIKeyEnv != "ICODE_DIVE_DEEPSEEK_API_KEY" || cfg.DeepSeekTTSVoice != "stella" {
 		t.Fatalf("unexpected deepseek defaults: %+v", cfg)
 	}
+	if cfg.QwenRegion != "cn-beijing" || cfg.QwenModel != "qwen3.8-max" ||
+		cfg.QwenReasoningEffort != "medium" || cfg.QwenMaxTokens <= 0 || cfg.QwenTimeout <= 0 ||
+		cfg.QwenAPIKeyEnv != "ICODE_DIVE_QWEN_API_KEY" ||
+		cfg.QwenASRModel != "qwen-audio-3.1-asr-flash" ||
+		cfg.QwenTTSModel != "qwen-audio-3.1-tts-plus" ||
+		cfg.QwenTTSVoice != "longanhuan_v3.1" {
+		t.Fatalf("unexpected qwen defaults: %+v", cfg)
+	}
 	agent, speech, err := ResolveProviders("", "")
 	if err != nil || agent != ProviderMiniMax || speech != ProviderMiniMax {
 		t.Fatalf("ResolveProviders defaults = %q %q %v", agent, speech, err)
@@ -63,6 +71,14 @@ func TestDefaultConfigIncludesProviderPresets(t *testing.T) {
 	agent, speech, err = ResolveProviders("minimax", "deepseek")
 	if err != nil || agent != ProviderMiniMax || speech != ProviderDeepSeek {
 		t.Fatalf("ResolveProviders mixed = %q %q %v", agent, speech, err)
+	}
+	agent, speech, err = ResolveProviders("qwen", "")
+	if err != nil || agent != ProviderQwen || speech != ProviderQwen {
+		t.Fatalf("ResolveProviders qwen = %q %q %v", agent, speech, err)
+	}
+	agent, speech, err = ResolveProviders("deepseek", "qwen")
+	if err != nil || agent != ProviderDeepSeek || speech != ProviderQwen {
+		t.Fatalf("ResolveProviders mixed qwen = %q %q %v", agent, speech, err)
 	}
 	if _, _, err := ResolveProviders("kimi", ""); err == nil {
 		t.Fatal("expected unknown provider error")

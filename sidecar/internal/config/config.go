@@ -31,6 +31,7 @@ const (
 
 	ProviderMiniMax  = "minimax"
 	ProviderDeepSeek = "deepseek"
+	ProviderQwen     = "qwen"
 )
 
 // ParseProvider normalizes an agent or speech provider preset id.
@@ -40,8 +41,10 @@ func ParseProvider(raw string) (string, error) {
 		return ProviderMiniMax, nil
 	case ProviderDeepSeek:
 		return ProviderDeepSeek, nil
+	case ProviderQwen:
+		return ProviderQwen, nil
 	default:
-		return "", fmt.Errorf("unknown provider %q (want minimax or deepseek)", raw)
+		return "", fmt.Errorf("unknown provider %q (want minimax, deepseek, or qwen)", raw)
 	}
 }
 
@@ -161,6 +164,18 @@ type Config struct {
 	DeepSeekAPIKeyEnv       string        `json:"-"`
 	DeepSeekTTSVoice        string        `json:"-"`
 
+	QwenWorkspaceID     string        `json:"-"`
+	QwenRegion          string        `json:"-"`
+	QwenBaseURL         string        `json:"-"`
+	QwenModel           string        `json:"-"`
+	QwenReasoningEffort string        `json:"-"`
+	QwenMaxTokens       int           `json:"-"`
+	QwenTimeout         time.Duration `json:"-"`
+	QwenAPIKeyEnv       string        `json:"-"`
+	QwenASRModel        string        `json:"-"`
+	QwenTTSModel        string        `json:"-"`
+	QwenTTSVoice        string        `json:"-"`
+
 	STTBaseURL   string        `json:"-"`
 	STTModel     string        `json:"-"`
 	STTLanguage  string        `json:"-"`
@@ -218,6 +233,16 @@ func Default() Config {
 		DeepSeekTimeout:         180 * time.Second,
 		DeepSeekAPIKeyEnv:       "ICODE_DIVE_DEEPSEEK_API_KEY",
 		DeepSeekTTSVoice:        "stella",
+
+		QwenRegion:          "cn-beijing",
+		QwenModel:           "qwen3.8-max",
+		QwenReasoningEffort: "medium",
+		QwenMaxTokens:       32768,
+		QwenTimeout:         180 * time.Second,
+		QwenAPIKeyEnv:       "ICODE_DIVE_QWEN_API_KEY",
+		QwenASRModel:        "qwen-audio-3.1-asr-flash",
+		QwenTTSModel:        "qwen-audio-3.1-tts-plus",
+		QwenTTSVoice:        "longanhuan_v3.1",
 
 		STTBaseURL:   "https://api.minimax.io/v1",
 		STTModel:     "asr-1.0",

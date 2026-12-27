@@ -98,6 +98,8 @@ func (s *Service) StartAgent(params protocol.AgentStartParams) (protocol.AgentSt
 			modelID = s.cfg.PlannerModel
 		case "deepseek":
 			modelID = s.cfg.DeepSeekModel
+		case "qwen":
+			modelID = s.cfg.QwenModel
 		}
 	}
 

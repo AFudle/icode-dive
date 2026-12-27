@@ -65,10 +65,10 @@ plus application errors:
 | `live.text` | Send typed user text to the active session: `sessionId`, `text`. Starts a model response in text-only sessions. |
 | `live.interrupt` | Interrupt the current model response/playback: `sessionId`. |
 | `live.stop` | End the active session and finalize the recorded run: `sessionId`. |
-| `agent.start` | Start one turn-based agent session: `planner` (registered planner id; `minimax` is registered at sidecar startup using `ICODE_DIVE_PLANNER_API_KEY`, and `deepseek` using `ICODE_DIVE_DEEPSEEK_API_KEY`; test harnesses may register `mock`), optional `model`, optional `instructions`. One active session across realtime and agent modes. Returns `sessionId`, `mode: "agent"`, `planner`, `model`, `state`. **Trust boundary:** planner requests send the transcript, tool results, active-window screenshots and accessibility data to the selected planner provider. DeepSeek server-side tools (web search, OCR, fetch) are never enabled; the harness owns all tools and policy. |
+| `agent.start` | Start one turn-based agent session: `planner` (registered planner id; `minimax` is registered at sidecar startup using `ICODE_DIVE_PLANNER_API_KEY`, `deepseek` using `ICODE_DIVE_DEEPSEEK_API_KEY`, and `qwen` when a Bailian Workspace ID or Qwen planner base override is configured, using `ICODE_DIVE_QWEN_API_KEY`; test harnesses may register `mock`), optional `model`, optional `instructions`. One active session across realtime and agent modes. Returns `sessionId`, `mode: "agent"`, `planner`, `model`, `state`. **Trust boundary:** planner requests send the transcript, tool results, active-window screenshots and accessibility data to the selected planner provider. DeepSeek server-side tools (web search, OCR, fetch) and Qwen provider-side search/tools (`enable_search`) are never enabled; the harness owns all tools and policy. Qwen workspace IDs are validated as hostname-safe labels and regions are allow-listed before workspace-scoped URL derivation. |
 | `agent.text` | Send typed user text to the active agent session: `sessionId`, `text`. Runs the planner/tool loop until final text, a terminal tool, or an error. (Internal/evaluation helper; the product voice path uses `agent.audio` + `agent.audio.commit`.) |
 | `agent.audio` | Append one push-to-talk microphone chunk to the active agent session: `sessionId`, `seq`, base64 16 kHz mono PCM16 `pcm`, `sampleRate`, `timestampMs`. Audio is buffered until commit; max 500 s / 50 MB. |
-| `agent.audio.commit` | End the current utterance: the sidecar converts buffered PCM to WAV, calls the configured speech-to-text endpoint, emits `state: "transcribing"` and submits the transcript to the agent planner loop. Returns `ok`, `sessionId`, `transcript`. The active speech provider is selected at sidecar startup with `--speech-provider minimax|deepseek` (empty follows `--agent-provider`, default `minimax`). MiniMax uses `asr-1.0` at `ICODE_DIVE_STT_BASE_URL` with `ICODE_DIVE_STT_API_KEY` (falling back to the MiniMax planner key); China keys need `https://api.minimaxi.com/v1`. DeepSeek uses `/v1/tools/asr` at the DeepSeek base URL with `ICODE_DIVE_DEEPSEEK_API_KEY` and accepts 16-bit PCM WAV or Ogg Opus (≤8 MiB, ≤120 s). **Trust boundary:** microphone audio is sent to the configured speech-to-text provider. |
+| `agent.audio.commit` | End the current utterance: the sidecar converts buffered PCM to WAV, calls the configured speech-to-text endpoint, emits `state: "transcribing"` and submits the transcript to the agent planner loop. Returns `ok`, `sessionId`, `transcript`. The active speech provider is selected at sidecar startup with `--speech-provider minimax|deepseek|qwen` (empty follows `--agent-provider`, default `minimax`). MiniMax uses `asr-1.0` at `ICODE_DIVE_STT_BASE_URL` with `ICODE_DIVE_STT_API_KEY` (falling back to the MiniMax planner key); China keys need `https://api.minimaxi.com/v1`. DeepSeek uses `/v1/tools/asr` at the DeepSeek base URL with `ICODE_DIVE_DEEPSEEK_API_KEY` and accepts 16-bit PCM WAV or Ogg Opus (≤8 MiB, ≤120 s). Qwen uses `qwen-audio-3.1-asr-flash` at the workspace-scoped DashScope multimodal-generation endpoint with `ICODE_DIVE_QWEN_API_KEY`, the configured Bailian Workspace ID and region, and accepts 16-bit PCM WAV (≤300 s; base64 request bounded to 10 MiB). **Trust boundary:** microphone audio is sent to the configured speech-to-text provider. |
 | `agent.interrupt` | Cancel the current agent planner/tool turn: `sessionId`. |
 | `agent.stop` | End the active agent session and finalize the recorded run: `sessionId`. |
 | `confirm.response` | Answer an approval request by single-use request ID (`requestId`, `allow`). |
@@ -87,11 +87,19 @@ execution core and approval flow.
 Agent provider presets are selected at sidecar startup (`--agent-provider` and
 `--speech-provider`) and exposed to the renderer as `agentProvider` in settings;
 the renderer passes that id as `agent.start.planner`. The sidecar always
-registers both `minimax` and `deepseek` planners. Their keys are separate:
-`ICODE_DIVE_PLANNER_API_KEY` for MiniMax and `ICODE_DIVE_DEEPSEEK_API_KEY` for
-DeepSeek (planner and DeepSeek speech); a MiniMax key is never reused for
-DeepSeek. DeepSeek has no realtime voice model, so Realtime mode remains
-Qwen-Omni-Realtime or Gemini Live.
+registers `minimax` and `deepseek` planners, and registers `qwen` when a Bailian
+Workspace ID (or Qwen planner base override) is configured. Their keys are
+separate: `ICODE_DIVE_PLANNER_API_KEY` for MiniMax,
+`ICODE_DIVE_DEEPSEEK_API_KEY` for DeepSeek (planner and DeepSeek speech), and
+`ICODE_DIVE_QWEN_API_KEY` for Qwen (planner and Qwen speech). A MiniMax key is
+never reused for DeepSeek or Qwen. Qwen planner/ASR/TTS also use the
+`--qwen-workspace-id` (`ws-...`) and `--qwen-region` (`cn-beijing` default or
+`ap-southeast-1`); defaults are `qwen3.8-max`, `qwen-audio-3.1-asr-flash` and
+`qwen-audio-3.1-tts-plus` with voice `longanhuan_v3.1`, and the planner defaults
+to `reasoning_effort=medium` with `max_tokens=32768`. The desktop's Qwen Agent
+preset shares its workspace/region fields with Qwen realtime mode but stores its
+API key as a separate `qwenApiKey` secret. DeepSeek has no realtime voice model,
+so Realtime mode remains Qwen-Omni-Realtime or Gemini Live.
 
 ## Server notifications
 
@@ -106,7 +114,7 @@ Qwen-Omni-Realtime or Gemini Live.
 | `state` | `sessionId`, `state`: `connecting`, `ready`, `listening`, `transcribing`, `speaking`, `thinking`, `acting`, `idle`, `closing`, `closed` |
 | `input_transcript` | `role`, `text`/`delta`, `final` |
 | `output_text` | `text`/`delta`, `final` |
-| `output_audio` | base64 `pcm` (PCM16 24 kHz), `sampleRate`. For agent sessions the sidecar synthesizes final assistant text through the active speech provider and emits this event before the turn ends: MiniMax T2A (`ICODE_DIVE_TTS_API_KEY` falls back to the MiniMax planner key; `ICODE_DIVE_TTS_BASE_URL` for region) or, with `--speech-provider deepseek`, DeepSeek `/v1/tools/tts` (`ICODE_DIVE_DEEPSEEK_API_KEY`, voice `stella` or `tide`). **Trust boundary:** assistant text is sent to the configured TTS provider. |
+| `output_audio` | base64 `pcm` (PCM16 24 kHz), `sampleRate`. For agent sessions the sidecar synthesizes final assistant text through the active speech provider and emits this event before the turn ends: MiniMax T2A (`ICODE_DIVE_TTS_API_KEY` falls back to the MiniMax planner key; `ICODE_DIVE_TTS_BASE_URL` for region), with `--speech-provider deepseek`, DeepSeek `/v1/tools/tts` (`ICODE_DIVE_DEEPSEEK_API_KEY`, voice `stella` or `tide`), or with `--speech-provider qwen`, Qwen `qwen-audio-3.1-tts-plus` SSE PCM (`ICODE_DIVE_QWEN_API_KEY`, Workspace ID/region, voice `longanhuan_v3.1`; long text is split at sentence boundaries into bounded requests and concatenated). **Trust boundary:** assistant text is sent to the configured TTS provider. |
 | `tool_call` | `callId`, `name`, `arguments` |
 | `action` | `callId`, `name`, `input`, `action`: `windowId`, `windowRect`, normalized `target`/`to`/`cursorStart` (0–1000), optional desktop-pixel `bounds`, `button`, `count`, `direction`, `amount`, `keys`, `text`, `durationMs`, optional `glideMs` |
 | `tool_result` | `callId`, `name`, `ok`, `status`, `output`/`error`, `observationId`, `verdict`, `target`, `question`, `options`, `data`, `changed` (the provider receives the structured result JSON, including optional `elements`/`windows`/`steps`/`data`; the UI event keeps the compact fields) |

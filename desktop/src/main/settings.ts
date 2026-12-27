@@ -38,8 +38,15 @@ export function buildSettingsSnapshot(
   liveApiKeyConfigured = false,
   plannerApiKeyConfigured = false,
   deepseekApiKeyConfigured = false,
+  qwenApiKeyConfigured = false,
 ): SettingsSnapshot {
-  return { settings, liveApiKeyConfigured, plannerApiKeyConfigured, deepseekApiKeyConfigured };
+  return {
+    settings,
+    liveApiKeyConfigured,
+    plannerApiKeyConfigured,
+    deepseekApiKeyConfigured,
+    qwenApiKeyConfigured,
+  };
 }
 
 export function validateRawSettings(raw: unknown, locale: Locale = 'en'): AppSettings {
@@ -100,6 +107,34 @@ export function buildSidecarArgs(options: {
   const deepseekTtsVoice = options.settings.deepseekTtsVoice.trim();
   if (deepseekTtsVoice) {
     args.push('--deepseek-tts-voice', deepseekTtsVoice);
+  }
+  const qwenWorkspaceId = options.settings.liveWorkspaceId.trim();
+  if (qwenWorkspaceId) {
+    args.push('--qwen-workspace-id', qwenWorkspaceId);
+  }
+  const qwenRegion = options.settings.liveRegion.trim();
+  if (qwenRegion) {
+    args.push('--qwen-region', qwenRegion);
+  }
+  const qwenModel = options.settings.qwenModel.trim();
+  if (qwenModel) {
+    args.push('--qwen-model', qwenModel);
+  }
+  const qwenReasoningEffort = options.settings.qwenReasoningEffort.trim();
+  if (qwenReasoningEffort) {
+    args.push('--qwen-reasoning-effort', qwenReasoningEffort);
+  }
+  const qwenAsrModel = options.settings.qwenAsrModel.trim();
+  if (qwenAsrModel) {
+    args.push('--qwen-asr-model', qwenAsrModel);
+  }
+  const qwenTtsModel = options.settings.qwenTtsModel.trim();
+  if (qwenTtsModel) {
+    args.push('--qwen-tts-model', qwenTtsModel);
+  }
+  const qwenTtsVoice = options.settings.qwenTtsVoice.trim();
+  if (qwenTtsVoice) {
+    args.push('--qwen-tts-voice', qwenTtsVoice);
   }
   return args;
 }

@@ -151,3 +151,34 @@ func TestSidecarStartsWithDeepSeekProviderPreset(t *testing.T) {
 		t.Fatalf("exit code = %d, want 0; stderr=%s", code, stderr.String())
 	}
 }
+
+func TestSidecarStartsWithQwenProviderPreset(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := run([]string{
+		"--bridge", "mock",
+		"--agent-provider", "qwen",
+		"--speech-provider", "qwen",
+		"--qwen-workspace-id", "ws-test",
+		"--qwen-region", "cn-singapore",
+		"--qwen-model", "qwen3.8-max",
+		"--enable-mock-provider",
+	}, strings.NewReader(""), &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("exit code = %d, want 0; stderr=%s", code, stderr.String())
+	}
+}
+
+func TestSidecarRequiresQwenWorkspaceWhenSelected(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := run([]string{
+		"--bridge", "mock",
+		"--agent-provider", "qwen",
+		"--speech-provider", "qwen",
+	}, strings.NewReader(""), &stdout, &stderr)
+	if code != 2 {
+		t.Fatalf("exit code = %d, want 2; stderr=%s", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "workspace") {
+		t.Fatalf("stderr = %q, want workspace error", stderr.String())
+	}
+}

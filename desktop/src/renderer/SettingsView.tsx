@@ -75,6 +75,18 @@ function liveProviderSummary(providerId: string, t: Translate): string {
   return t('provider.summary.realtimeVoiceVision');
 }
 
+function agentProviderName(provider: AppSettings['agentProvider'], t: Translate): string {
+  if (provider === 'deepseek') return t('settings.agentProvider.deepseekName');
+  if (provider === 'qwen') return t('settings.agentProvider.qwenName');
+  return t('settings.agentProvider.minimaxName');
+}
+
+function agentProviderHint(provider: AppSettings['agentProvider'], t: Translate): string {
+  if (provider === 'deepseek') return t('settings.agentProvider.deepseekHint');
+  if (provider === 'qwen') return t('settings.agentProvider.qwenHint');
+  return t('settings.agentProvider.minimaxHint');
+}
+
 interface SettingsFieldProps {
   label: string;
   field?: keyof AppSettings;
@@ -160,6 +172,9 @@ export default function SettingsView({
   const [deepseekKeyInput, setDeepseekKeyInput] = useState('');
   const [showDeepseekKey, setShowDeepseekKey] = useState(false);
   const [clearDeepseekKey, setClearDeepseekKey] = useState(false);
+  const [qwenKeyInput, setQwenKeyInput] = useState('');
+  const [showQwenKey, setShowQwenKey] = useState(false);
+  const [clearQwenKey, setClearQwenKey] = useState(false);
   const [liveProviders, setLiveProviders] = useState<LiveProviderInfo[]>([]);
   const [liveProvidersError, setLiveProvidersError] = useState<string | null>(null);
   const [audioInputs, setAudioInputs] = useState<MediaDeviceInfo[]>([]);
@@ -181,6 +196,9 @@ export default function SettingsView({
     setDeepseekKeyInput('');
     setShowDeepseekKey(false);
     setClearDeepseekKey(false);
+    setQwenKeyInput('');
+    setShowQwenKey(false);
+    setClearQwenKey(false);
   }, [snapshot]);
 
   async function loadAudioInputs(requestAccess = false): Promise<void> {
@@ -283,19 +301,27 @@ export default function SettingsView({
   const liveSecretDirty = liveKeyInput.trim() !== '' || clearLiveKey;
   const plannerSecretDirty = plannerKeyInput.trim() !== '' || clearPlannerKey;
   const deepseekSecretDirty = deepseekKeyInput.trim() !== '' || clearDeepseekKey;
+  const qwenSecretDirty = qwenKeyInput.trim() !== '' || clearQwenKey;
   const dirtyGroupList = useMemo(() => {
     if (!form || !snapshot) {
       return [];
     }
     const groups = computeDirtyGroups(snapshot.settings, form);
     if (
-      (liveSecretDirty || plannerSecretDirty || deepseekSecretDirty) &&
+      (liveSecretDirty || plannerSecretDirty || deepseekSecretDirty || qwenSecretDirty) &&
       !groups.includes('model')
     ) {
       groups.push('model');
     }
     return groups;
-  }, [form, snapshot, liveSecretDirty, plannerSecretDirty, deepseekSecretDirty]);
+  }, [
+    form,
+    snapshot,
+    liveSecretDirty,
+    plannerSecretDirty,
+    deepseekSecretDirty,
+    qwenSecretDirty,
+  ]);
 
   useEffect(() => {
     onDirtyGroupsChange(dirtyGroupList);
@@ -419,6 +445,9 @@ export default function SettingsView({
     setDeepseekKeyInput('');
     setShowDeepseekKey(false);
     setClearDeepseekKey(false);
+    setQwenKeyInput('');
+    setShowQwenKey(false);
+    setClearQwenKey(false);
     setError(null);
     setSaveStage('idle');
     setSaveMessage(undefined);
@@ -439,6 +468,7 @@ export default function SettingsView({
         liveApiKey?: string | null;
         plannerApiKey?: string | null;
         deepseekApiKey?: string | null;
+        qwenApiKey?: string | null;
       } = {};
       const liveKey = liveKeyInput.trim();
       if (clearLiveKey) {
@@ -458,6 +488,12 @@ export default function SettingsView({
       } else if (deepseekKey) {
         secret.deepseekApiKey = deepseekKey;
       }
+      const qwenKey = qwenKeyInput.trim();
+      if (clearQwenKey) {
+        secret.qwenApiKey = null;
+      } else if (qwenKey) {
+        secret.qwenApiKey = qwenKey;
+      }
       const next = await window.dive.saveSettings(
         form,
         Object.keys(secret).length > 0 ? secret : undefined,
@@ -472,6 +508,9 @@ export default function SettingsView({
       setDeepseekKeyInput('');
       setShowDeepseekKey(false);
       setClearDeepseekKey(false);
+      setQwenKeyInput('');
+      setShowQwenKey(false);
+      setClearQwenKey(false);
       setSaveStage('ready');
       onSaved(next);
     } catch (err) {
@@ -606,7 +645,7 @@ export default function SettingsView({
                   role="radiogroup"
                   aria-label={t('settings.agentProvider.aria')}
                 >
-                  {(['minimax', 'deepseek'] as const).map((provider) => {
+                  {(['minimax', 'deepseek', 'qwen'] as const).map((provider) => {
                     const selected = currentForm.agentProvider === provider;
                     return (
                       <label
@@ -623,14 +662,10 @@ export default function SettingsView({
                         />
                         <span className="live-provider-card-copy">
                           <span className="live-provider-card-name">
-                            {provider === 'minimax'
-                              ? t('settings.agentProvider.minimaxName')
-                              : t('settings.agentProvider.deepseekName')}
+                            {agentProviderName(provider, t)}
                           </span>
                           <span className="live-provider-card-meta">
-                            {provider === 'minimax'
-                              ? t('settings.agentProvider.minimaxHint')
-                              : t('settings.agentProvider.deepseekHint')}
+                            {agentProviderHint(provider, t)}
                           </span>
                         </span>
                         <span className="live-provider-card-radio" aria-hidden="true" />
@@ -639,7 +674,177 @@ export default function SettingsView({
                   })}
                 </div>
               </div>
-              {currentForm.agentProvider === 'deepseek' ? (
+              {currentForm.agentProvider === 'qwen' ? (
+                <>
+                  <div className="settings-form-grid">
+                    <SettingsField
+                      label={t('settings.field.qwenModel')}
+                      field="qwenModel"
+                      hint={t('settings.field.qwenModelHint')}
+                    >
+                      <input
+                        type="text"
+                        data-setting="qwenModel"
+                        value={String(currentForm.qwenModel)}
+                        autoComplete="off"
+                        spellCheck={false}
+                        onChange={(event) => update('qwenModel', event.target.value)}
+                      />
+                    </SettingsField>
+                    <SettingsField
+                      label={t('settings.field.qwenReasoningEffort')}
+                      field="qwenReasoningEffort"
+                      hint={t('settings.field.qwenReasoningEffortHint')}
+                    >
+                      <select
+                        data-setting="qwenReasoningEffort"
+                        value={String(currentForm.qwenReasoningEffort)}
+                        onChange={(event) =>
+                          update(
+                            'qwenReasoningEffort',
+                            event.target.value as AppSettings['qwenReasoningEffort'],
+                          )
+                        }
+                      >
+                        <option value="low">low</option>
+                        <option value="medium">medium</option>
+                        <option value="xhigh">xhigh</option>
+                      </select>
+                    </SettingsField>
+                    <SettingsField
+                      label={t('settings.field.qwenAsrModel')}
+                      field="qwenAsrModel"
+                      hint={t('settings.field.qwenAsrModelHint')}
+                    >
+                      <input
+                        type="text"
+                        data-setting="qwenAsrModel"
+                        value={String(currentForm.qwenAsrModel)}
+                        autoComplete="off"
+                        spellCheck={false}
+                        onChange={(event) => update('qwenAsrModel', event.target.value)}
+                      />
+                    </SettingsField>
+                    <SettingsField
+                      label={t('settings.field.qwenTtsModel')}
+                      field="qwenTtsModel"
+                      hint={t('settings.field.qwenTtsModelHint')}
+                    >
+                      <input
+                        type="text"
+                        data-setting="qwenTtsModel"
+                        value={String(currentForm.qwenTtsModel)}
+                        autoComplete="off"
+                        spellCheck={false}
+                        onChange={(event) => update('qwenTtsModel', event.target.value)}
+                      />
+                    </SettingsField>
+                    <SettingsField
+                      label={t('settings.field.qwenTtsVoice')}
+                      field="qwenTtsVoice"
+                      hint={t('settings.field.qwenTtsVoiceHint')}
+                    >
+                      <input
+                        type="text"
+                        data-setting="qwenTtsVoice"
+                        value={String(currentForm.qwenTtsVoice)}
+                        autoComplete="off"
+                        spellCheck={false}
+                        onChange={(event) => update('qwenTtsVoice', event.target.value)}
+                      />
+                    </SettingsField>
+                    <SettingsField
+                      label={t('settings.field.workspaceId')}
+                      field="liveWorkspaceId"
+                      hint={t('settings.field.qwenWorkspaceHint')}
+                    >
+                      <input
+                        type="text"
+                        data-setting="liveWorkspaceId"
+                        value={String(currentForm.liveWorkspaceId)}
+                        placeholder="ws-xxxxxxxx"
+                        autoComplete="off"
+                        spellCheck={false}
+                        onChange={(event) =>
+                          update('liveWorkspaceId', normalizeWorkspaceIdInput(event.target.value))
+                        }
+                      />
+                    </SettingsField>
+                    <SettingsField label={t('settings.field.region')} field="liveRegion">
+                      <select
+                        data-setting="liveRegion"
+                        value={String(currentForm.liveRegion)}
+                        onChange={(event) => update('liveRegion', event.target.value)}
+                      >
+                        <option value="cn-beijing">{t('region.cnBeijing')}</option>
+                        <option value="cn-singapore">{t('region.cnSingapore')}</option>
+                      </select>
+                    </SettingsField>
+                  </div>
+                  <SettingsField
+                    label={t('settings.field.qwenApiKey')}
+                    hint={t('settings.field.qwenApiKeyHint')}
+                  >
+                    <div
+                      className="settings-secret-status"
+                      data-qwen-api-key-status={
+                        clearQwenKey
+                          ? 'clearing'
+                          : snapshot.qwenApiKeyConfigured
+                            ? 'configured'
+                            : 'missing'
+                      }
+                    >
+                      {clearQwenKey
+                        ? t('settings.secret.willRemove')
+                        : qwenKeyInput.trim()
+                          ? t('settings.secret.newKey')
+                          : snapshot.qwenApiKeyConfigured
+                            ? t('settings.secret.saved')
+                            : t('settings.secret.notConfigured')}
+                    </div>
+                    <div className="settings-secret-row">
+                      <input
+                        type={showQwenKey ? 'text' : 'password'}
+                        data-setting="qwenApiKey"
+                        value={qwenKeyInput}
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder={
+                          snapshot.qwenApiKeyConfigured
+                            ? t('settings.secret.placeholderSaved')
+                            : t('onboarding.field.apiKeyPlaceholder')
+                        }
+                        onChange={(event) => {
+                          setQwenKeyInput(event.target.value);
+                          if (event.target.value) setClearQwenKey(false);
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="small-button"
+                        data-action="toggle-qwen-api-key"
+                        onClick={() => setShowQwenKey((value) => !value)}
+                      >
+                        {showQwenKey ? t('common.hide') : t('common.show')}
+                      </button>
+                      {snapshot.qwenApiKeyConfigured && !clearQwenKey && (
+                        <button
+                          type="button"
+                          className="small-button"
+                          data-action="clear-qwen-api-key"
+                          onClick={() => {
+                            setClearQwenKey(true);
+                            setQwenKeyInput('');
+                          }}
+                        >
+                          {t('settings.secret.remove')}
+                        </button>
+                      )}
+                    </div>
+                  </SettingsField>
+                </>
+              ) : currentForm.agentProvider === 'deepseek' ? (
                 <>
                   <div className="settings-form-grid">
                     <SettingsField

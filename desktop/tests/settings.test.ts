@@ -8,11 +8,13 @@ import {
   actionFeedbackArgValue,
   actionFeedbackFromArgv,
   normalizeActionFeedback,
+  normalizeQwenReasoningEffort,
   normalizeSettings,
   parseActionFeedback,
   validateSettings,
 } from '../src/shared/settings';
 import {
+  buildSettingsSnapshot,
   buildSidecarArgs,
   loadSettingsFile,
   saveSettingsFile,
@@ -29,13 +31,19 @@ test('default settings include language system and normalize missing fields', ()
   assert.equal(DEFAULT_SETTINGS.deepseekBaseUrl, 'https://api.deepseek.com');
   assert.equal(DEFAULT_SETTINGS.deepseekModel, 'deepseek-flash');
   assert.equal(DEFAULT_SETTINGS.deepseekTtsVoice, 'stella');
+  assert.equal(DEFAULT_SETTINGS.qwenModel, 'qwen3.8-max');
+  assert.equal(DEFAULT_SETTINGS.qwenReasoningEffort, 'medium');
+  assert.equal(DEFAULT_SETTINGS.qwenAsrModel, 'qwen-audio-3.1-asr-flash');
+  assert.equal(DEFAULT_SETTINGS.qwenTtsModel, 'qwen-audio-3.1-tts-plus');
+  assert.equal(DEFAULT_SETTINGS.qwenTtsVoice, 'longanhuan_v3.1');
   assert.deepEqual(normalizeSettings({}), DEFAULT_SETTINGS);
   assert.deepEqual(normalizeSettings(null), DEFAULT_SETTINGS);
 });
 
-test('agent provider defaults to MiniMax and accepts DeepSeek', () => {
+test('agent provider defaults to MiniMax and accepts DeepSeek and Qwen', () => {
   assert.equal(normalizeSettings({}).agentProvider, 'minimax');
   assert.equal(normalizeSettings({ agentProvider: 'deepseek' }).agentProvider, 'deepseek');
+  assert.equal(normalizeSettings({ agentProvider: 'qwen' }).agentProvider, 'qwen');
   assert.equal(normalizeSettings({ agentProvider: 'kimi' }).agentProvider, 'minimax');
   assert.equal(
     normalizeSettings({ deepseekBaseUrl: '   ' }).deepseekBaseUrl,
@@ -45,6 +53,23 @@ test('agent provider defaults to MiniMax and accepts DeepSeek', () => {
     normalizeSettings({ deepseekModel: ' deepseek-v4-pro ' }).deepseekModel,
     'deepseek-v4-pro',
   );
+  const qwen = normalizeSettings({
+    qwenModel: ' qwen3.8-max ',
+    qwenReasoningEffort: 'high',
+    qwenAsrModel: ' qwen-audio-3.1-asr-flash ',
+    qwenTtsModel: ' qwen-audio-3.1-tts-plus ',
+    qwenTtsVoice: ' longanhuan_v3.1 ',
+  });
+  assert.equal(qwen.qwenModel, 'qwen3.8-max');
+  assert.equal(qwen.qwenReasoningEffort, 'xhigh');
+  assert.equal(qwen.qwenAsrModel, 'qwen-audio-3.1-asr-flash');
+  assert.equal(qwen.qwenTtsModel, 'qwen-audio-3.1-tts-plus');
+  assert.equal(qwen.qwenTtsVoice, 'longanhuan_v3.1');
+  assert.equal(normalizeQwenReasoningEffort('low'), 'low');
+  assert.equal(normalizeQwenReasoningEffort('medium'), 'medium');
+  assert.equal(normalizeQwenReasoningEffort('max'), 'xhigh');
+  assert.equal(normalizeQwenReasoningEffort('bogus'), 'medium');
+  assert.equal(normalizeSettings({ qwenModel: '  ' }).qwenModel, 'qwen3.8-max');
 });
 
 test('legacy settings without language load with the default language', () => {
@@ -142,11 +167,42 @@ test('validateSettings reports localized validation errors', () => {
   };
   assert.equal(
     validateSettings(qwenWithoutWorkspace),
-    'Qwen-Omni-Realtime requires a Workspace ID (starts with ws-).',
+    'Qwen requires a Workspace ID (starts with ws-).',
   );
   assert.equal(
     validateSettings(qwenWithoutWorkspace, 'zh-CN'),
-    'Qwen-Omni-Realtime 需要 Workspace ID（以 ws- 开头）。',
+    'Qwen 需要 Workspace ID（以 ws- 开头）。',
+  );
+  const agentQwenWithoutWorkspace = {
+    ...DEFAULT_SETTINGS,
+    agentProvider: 'qwen' as const,
+    liveWorkspaceId: '',
+  };
+  assert.equal(
+    validateSettings(agentQwenWithoutWorkspace),
+    'Qwen requires a Workspace ID (starts with ws-).',
+  );
+  assert.equal(validateSettings({ ...agentQwenWithoutWorkspace, liveWorkspaceId: 'ws-demo' }), null);
+  assert.equal(
+    validateSettings({ ...agentQwenWithoutWorkspace, liveWorkspaceId: 'ws bad' }),
+    'Workspace ID may contain only letters, digits and hyphens.',
+  );
+  assert.equal(
+    validateSettings({
+      ...DEFAULT_SETTINGS,
+      voiceMode: 'realtime' as const,
+      liveProvider: 'gemini',
+      liveWorkspaceId: '',
+    }),
+    null,
+  );
+  assert.equal(
+    validateSettings({
+      ...DEFAULT_SETTINGS,
+      agentProvider: 'deepseek' as const,
+      liveWorkspaceId: '',
+    }),
+    null,
   );
   const invalidFps = { ...DEFAULT_SETTINGS, liveFps: 0 };
   assert.equal(validateSettings(invalidFps, 'zh-CN'), 'liveFps 必须在 0 到 60 之间');
@@ -250,4 +306,38 @@ test('desktop sidecar args pass the selected agent provider and both provider pr
     deepseekArgs[deepseekArgs.indexOf('--planner-base-url') + 1],
     DEFAULT_SETTINGS.plannerBaseUrl,
   );
+
+  const qwenSettings = {
+    ...DEFAULT_SETTINGS,
+    agentProvider: 'qwen' as const,
+    liveWorkspaceId: 'ws-demo',
+    liveRegion: 'cn-singapore',
+    qwenModel: 'qwen3.8-max',
+    qwenReasoningEffort: 'xhigh' as const,
+    qwenAsrModel: 'qwen-audio-3.1-asr-flash',
+    qwenTtsModel: 'qwen-audio-3.1-tts-plus',
+    qwenTtsVoice: 'longanhuan_v3.1',
+  };
+  const qwenArgs = buildSidecarArgs({
+    settings: qwenSettings,
+    env: {},
+    dataDir: '/tmp/icode-dive',
+  });
+  assert.equal(qwenArgs[qwenArgs.indexOf('--agent-provider') + 1], 'qwen');
+  assert.equal(qwenArgs[qwenArgs.indexOf('--speech-provider') + 1], 'qwen');
+  assert.equal(qwenArgs[qwenArgs.indexOf('--qwen-workspace-id') + 1], 'ws-demo');
+  assert.equal(qwenArgs[qwenArgs.indexOf('--qwen-region') + 1], 'cn-singapore');
+  assert.equal(qwenArgs[qwenArgs.indexOf('--qwen-model') + 1], 'qwen3.8-max');
+  assert.equal(qwenArgs[qwenArgs.indexOf('--qwen-reasoning-effort') + 1], 'xhigh');
+  assert.equal(
+    qwenArgs[qwenArgs.indexOf('--qwen-asr-model') + 1],
+    'qwen-audio-3.1-asr-flash',
+  );
+  assert.equal(
+    qwenArgs[qwenArgs.indexOf('--qwen-tts-model') + 1],
+    'qwen-audio-3.1-tts-plus',
+  );
+  assert.equal(qwenArgs[qwenArgs.indexOf('--qwen-tts-voice') + 1], 'longanhuan_v3.1');
+  const qwenSnapshot = buildSettingsSnapshot(DEFAULT_SETTINGS, false, false, false, true);
+  assert.equal(qwenSnapshot.qwenApiKeyConfigured, true);
 });

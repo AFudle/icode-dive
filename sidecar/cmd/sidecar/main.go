@@ -26,6 +26,7 @@ import (
 	"github.com/icodehq/icode-dive/sidecar/internal/planner"
 	"github.com/icodehq/icode-dive/sidecar/internal/policy"
 	"github.com/icodehq/icode-dive/sidecar/internal/protocol"
+	"github.com/icodehq/icode-dive/sidecar/internal/qwen"
 	"github.com/icodehq/icode-dive/sidecar/internal/rpc"
 	"github.com/icodehq/icode-dive/sidecar/internal/rpcapi"
 	"github.com/icodehq/icode-dive/sidecar/internal/service"
@@ -63,8 +64,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	clarifyModel := fs.String("clarify-model", envOrDefault("ICODE_DIVE_CLARIFY_MODEL", ""), "text model id for model-assisted clarification")
 	clarifyKeyEnv := fs.String("clarify-key-env", envOrDefault("ICODE_DIVE_CLARIFY_KEY_ENV", defaults.ClarifyAPIKeyEnv), "environment variable holding the clarification API key")
 	clarifyTimeout := fs.Duration("clarify-timeout", defaults.ClarifyTimeout, "clarification analyzer timeout")
-	agentProviderFlag := fs.String("agent-provider", envOrDefault("ICODE_DIVE_AGENT_PROVIDER", defaults.AgentProvider), "agent provider preset: minimax or deepseek")
-	speechProviderFlag := fs.String("speech-provider", envOrDefault("ICODE_DIVE_SPEECH_PROVIDER", defaults.SpeechProvider), "speech provider preset: minimax or deepseek (empty follows --agent-provider)")
+	agentProviderFlag := fs.String("agent-provider", envOrDefault("ICODE_DIVE_AGENT_PROVIDER", defaults.AgentProvider), "agent provider preset: minimax, deepseek, or qwen")
+	speechProviderFlag := fs.String("speech-provider", envOrDefault("ICODE_DIVE_SPEECH_PROVIDER", defaults.SpeechProvider), "speech provider preset: minimax, deepseek, or qwen (empty follows --agent-provider)")
 	plannerBaseURL := fs.String("planner-base-url", envOrDefault("ICODE_DIVE_PLANNER_BASE_URL", defaults.PlannerBaseURL), "MiniMax OpenAI-compatible planner base URL")
 	plannerModel := fs.String("planner-model", envOrDefault("ICODE_DIVE_PLANNER_MODEL", defaults.PlannerModel), "MiniMax turn-based planner model id")
 	plannerReasoningEffort := fs.String("planner-reasoning-effort", envOrDefault("ICODE_DIVE_PLANNER_REASONING_EFFORT", defaults.PlannerReasoningEffort), "MiniMax planner reasoning effort: low, medium, high, xhigh, or max")
@@ -79,6 +80,17 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	deepseekTimeout := fs.Duration("deepseek-timeout", defaults.DeepSeekTimeout, "DeepSeek planner request timeout")
 	deepseekKeyEnv := fs.String("deepseek-key-env", envOrDefault("ICODE_DIVE_DEEPSEEK_KEY_ENV", defaults.DeepSeekAPIKeyEnv), "environment variable holding the DeepSeek API key (planner and DeepSeek speech)")
 	deepseekTTSVoice := fs.String("deepseek-tts-voice", envOrDefault("ICODE_DIVE_DEEPSEEK_TTS_VOICE", defaults.DeepSeekTTSVoice), "DeepSeek text-to-speech voice id (stella or tide)")
+	qwenWorkspaceID := fs.String("qwen-workspace-id", envOrDefault("ICODE_DIVE_QWEN_WORKSPACE_ID", defaults.QwenWorkspaceID), "Alibaba Cloud Bailian workspace ID for Qwen planner/ASR/TTS (ws-...)")
+	qwenRegion := fs.String("qwen-region", envOrDefault("ICODE_DIVE_QWEN_REGION", defaults.QwenRegion), "Qwen region: cn-beijing or ap-southeast-1")
+	qwenBaseURL := fs.String("qwen-base-url", envOrDefault("ICODE_DIVE_QWEN_BASE_URL", defaults.QwenBaseURL), "optional Qwen OpenAI-compatible planner base URL override")
+	qwenModel := fs.String("qwen-model", envOrDefault("ICODE_DIVE_QWEN_MODEL", defaults.QwenModel), "Qwen planner model id")
+	qwenReasoningEffort := fs.String("qwen-reasoning-effort", envOrDefault("ICODE_DIVE_QWEN_REASONING_EFFORT", defaults.QwenReasoningEffort), "Qwen planner reasoning effort: low, medium, or xhigh (maps high/max to xhigh)")
+	qwenMaxTokens := fs.Int("qwen-max-tokens", envOrDefaultInt("ICODE_DIVE_QWEN_MAX_TOKENS", defaults.QwenMaxTokens), "Qwen planner max output tokens")
+	qwenTimeout := fs.Duration("qwen-timeout", defaults.QwenTimeout, "Qwen planner request timeout")
+	qwenKeyEnv := fs.String("qwen-key-env", envOrDefault("ICODE_DIVE_QWEN_KEY_ENV", defaults.QwenAPIKeyEnv), "environment variable holding the Qwen API key (planner, ASR and TTS)")
+	qwenASRModel := fs.String("qwen-asr-model", envOrDefault("ICODE_DIVE_QWEN_ASR_MODEL", defaults.QwenASRModel), "Qwen speech-to-text model id")
+	qwenTTSModel := fs.String("qwen-tts-model", envOrDefault("ICODE_DIVE_QWEN_TTS_MODEL", defaults.QwenTTSModel), "Qwen text-to-speech model id")
+	qwenTTSVoice := fs.String("qwen-tts-voice", envOrDefault("ICODE_DIVE_QWEN_TTS_VOICE", defaults.QwenTTSVoice), "Qwen text-to-speech voice id")
 	sttBaseURL := fs.String("stt-base-url", envOrDefault("ICODE_DIVE_STT_BASE_URL", envOrDefault("ICODE_DIVE_PLANNER_BASE_URL", defaults.STTBaseURL)), "MiniMax speech-to-text base URL")
 	sttModel := fs.String("stt-model", envOrDefault("ICODE_DIVE_STT_MODEL", defaults.STTModel), "MiniMax speech-to-text model id")
 	sttLanguage := fs.String("stt-language", envOrDefault("ICODE_DIVE_STT_LANGUAGE", defaults.STTLanguage), "optional MiniMax speech-to-text language (BCP-47; empty auto-detects)")
@@ -120,7 +132,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "clarification config error: %v\n", err)
 		return 2
 	}
-	if *groundingTimeout <= 0 || *clarifyTimeout <= 0 || *plannerTimeout <= 0 || *deepseekTimeout <= 0 || *sttTimeout <= 0 || *ttsTimeout <= 0 {
+	if *groundingTimeout <= 0 || *clarifyTimeout <= 0 || *plannerTimeout <= 0 || *deepseekTimeout <= 0 || *qwenTimeout <= 0 || *sttTimeout <= 0 || *ttsTimeout <= 0 {
 		fmt.Fprintln(stderr, "model request timeouts must be positive")
 		return 2
 	}
@@ -130,6 +142,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	if *deepseekMaxTokens <= 0 {
 		fmt.Fprintln(stderr, "deepseek-max-tokens must be positive")
+		return 2
+	}
+	if *qwenMaxTokens <= 0 {
+		fmt.Fprintln(stderr, "qwen-max-tokens must be positive")
 		return 2
 	}
 	if *ttsSampleRate <= 0 {
@@ -193,6 +209,28 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	cfg.DeepSeekTimeout = *deepseekTimeout
 	cfg.DeepSeekAPIKeyEnv = strings.TrimSpace(*deepseekKeyEnv)
 	cfg.DeepSeekTTSVoice = strings.TrimSpace(*deepseekTTSVoice)
+	cfg.QwenWorkspaceID = strings.TrimSpace(*qwenWorkspaceID)
+	cfg.QwenBaseURL = strings.TrimSpace(*qwenBaseURL)
+	cfg.QwenModel = strings.TrimSpace(*qwenModel)
+	cfg.QwenReasoningEffort = strings.TrimSpace(*qwenReasoningEffort)
+	cfg.QwenMaxTokens = *qwenMaxTokens
+	cfg.QwenTimeout = *qwenTimeout
+	cfg.QwenAPIKeyEnv = strings.TrimSpace(*qwenKeyEnv)
+	cfg.QwenASRModel = strings.TrimSpace(*qwenASRModel)
+	cfg.QwenTTSModel = strings.TrimSpace(*qwenTTSModel)
+	cfg.QwenTTSVoice = strings.TrimSpace(*qwenTTSVoice)
+	qwenRegionNormalized, qwenRegionErr := qwen.NormalizeRegion(*qwenRegion)
+	if qwenRegionErr != nil {
+		fmt.Fprintf(stderr, "qwen config error: %v\n", qwenRegionErr)
+		return 2
+	}
+	cfg.QwenRegion = qwenRegionNormalized
+	if agentProvider == config.ProviderQwen || speechProvider == config.ProviderQwen {
+		if err := qwen.ValidateWorkspace(cfg.QwenWorkspaceID); err != nil {
+			fmt.Fprintf(stderr, "qwen config error: %v\n", err)
+			return 2
+		}
+	}
 	cfg.STTBaseURL = strings.TrimSpace(*sttBaseURL)
 	cfg.STTModel = strings.TrimSpace(*sttModel)
 	cfg.STTLanguage = strings.TrimSpace(*sttLanguage)
@@ -252,10 +290,28 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 2
 	}
 	svc.RegisterAgentPlanner(config.ProviderDeepSeek, deepseekPlanner)
+	if cfg.QwenWorkspaceID != "" || cfg.QwenBaseURL != "" {
+		qwenPlanner, qwenErr := planner.NewQwen(planner.QwenConfig{
+			WorkspaceID:     cfg.QwenWorkspaceID,
+			Region:          cfg.QwenRegion,
+			BaseURL:         cfg.QwenBaseURL,
+			Model:           cfg.QwenModel,
+			APIKey:          os.Getenv(cfg.QwenAPIKeyEnv),
+			ReasoningEffort: cfg.QwenReasoningEffort,
+			MaxTokens:       cfg.QwenMaxTokens,
+			Timeout:         cfg.QwenTimeout,
+		})
+		if qwenErr != nil {
+			fmt.Fprintf(stderr, "qwen planner config error: %v\n", qwenErr)
+			return 2
+		}
+		svc.RegisterAgentPlanner(config.ProviderQwen, qwenPlanner)
+	}
 
 	var transcriber speech.Transcriber
 	var synthesizer speech.Synthesizer
-	if cfg.SpeechProvider == config.ProviderDeepSeek {
+	switch cfg.SpeechProvider {
+	case config.ProviderDeepSeek:
 		key := strings.TrimSpace(os.Getenv(cfg.DeepSeekAPIKeyEnv))
 		deepseekTranscriber, sttErr := speech.NewDeepSeekTranscriber(speech.DeepSeekTranscriberConfig{
 			BaseURL: cfg.DeepSeekBaseURL,
@@ -278,7 +334,34 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return 2
 		}
 		synthesizer = deepseekSynthesizer
-	} else {
+	case config.ProviderQwen:
+		key := strings.TrimSpace(os.Getenv(cfg.QwenAPIKeyEnv))
+		qwenTranscriber, sttErr := speech.NewQwenTranscriber(speech.QwenTranscriberConfig{
+			WorkspaceID: cfg.QwenWorkspaceID,
+			Region:      cfg.QwenRegion,
+			Model:       cfg.QwenASRModel,
+			APIKey:      key,
+			Timeout:     cfg.STTTimeout,
+		})
+		if sttErr != nil {
+			fmt.Fprintf(stderr, "speech config error: %v\n", sttErr)
+			return 2
+		}
+		transcriber = qwenTranscriber
+		qwenSynthesizer, ttsErr := speech.NewQwenSynthesizer(speech.QwenSynthesizerConfig{
+			WorkspaceID: cfg.QwenWorkspaceID,
+			Region:      cfg.QwenRegion,
+			Model:       cfg.QwenTTSModel,
+			VoiceID:     cfg.QwenTTSVoice,
+			APIKey:      key,
+			Timeout:     cfg.TTSTimeout,
+		})
+		if ttsErr != nil {
+			fmt.Fprintf(stderr, "tts config error: %v\n", ttsErr)
+			return 2
+		}
+		synthesizer = qwenSynthesizer
+	default:
 		sttKey := strings.TrimSpace(os.Getenv(cfg.STTAPIKeyEnv))
 		if sttKey == "" {
 			sttKey = strings.TrimSpace(os.Getenv(cfg.PlannerAPIKeyEnv))

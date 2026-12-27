@@ -30,7 +30,7 @@ export type SettingsProgressReporter = (progress: SettingsSaveProgress) => void;
 
 /**
  * Owns the persisted settings file, the encrypted provider API keys (realtime,
- * MiniMax/planner and DeepSeek) and the active UI locale. Saving settings
+ * MiniMax/planner, DeepSeek and Qwen) and the active UI locale. Saving settings
  * validates input, persists the file/keys and then asks the supervisor to
  * restart the sidecar with the new configuration.
  */
@@ -71,6 +71,10 @@ export class SettingsService {
     return this.secretStore.getDeepSeekApiKey();
   }
 
+  qwenApiKey(): string | null {
+    return this.secretStore.getQwenApiKey();
+  }
+
   contentProtectionEnabled(): boolean {
     if (process.env.ICODE_DIVE_DISABLE_CONTENT_PROTECTION === '1') {
       return false;
@@ -85,6 +89,7 @@ export class SettingsService {
         this.secretStore.hasLiveApiKey(),
         this.secretStore.hasPlannerApiKey(),
         this.secretStore.hasDeepSeekApiKey(),
+        this.secretStore.hasQwenApiKey(),
       ),
       dataDir: this.options.dataDir,
     };
@@ -113,6 +118,7 @@ export class SettingsService {
     let liveKeyUpdate: string | null | undefined;
     let plannerKeyUpdate: string | null | undefined;
     let deepseekKeyUpdate: string | null | undefined;
+    let qwenKeyUpdate: string | null | undefined;
     if (rawSecret && typeof rawSecret === 'object') {
       const record = rawSecret as Record<string, unknown>;
       if ('liveApiKey' in record) {
@@ -139,6 +145,14 @@ export class SettingsService {
           deepseekKeyUpdate = value.trim();
         }
       }
+      if ('qwenApiKey' in record) {
+        const value = record.qwenApiKey;
+        if (value === null) {
+          qwenKeyUpdate = null;
+        } else if (typeof value === 'string' && value.trim()) {
+          qwenKeyUpdate = value.trim();
+        }
+      }
     }
     report?.({ stage: 'saving' });
     try {
@@ -156,6 +170,11 @@ export class SettingsService {
         this.secretStore.clearDeepSeekApiKey();
       } else if (typeof deepseekKeyUpdate === 'string') {
         this.secretStore.setDeepSeekApiKey(deepseekKeyUpdate);
+      }
+      if (qwenKeyUpdate === null) {
+        this.secretStore.clearQwenApiKey();
+      } else if (typeof qwenKeyUpdate === 'string') {
+        this.secretStore.setQwenApiKey(qwenKeyUpdate);
       }
       saveSettingsFile(this.settingsFile, next);
       this.settings = next;

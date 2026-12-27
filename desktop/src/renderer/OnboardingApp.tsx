@@ -66,6 +66,22 @@ function providerSummary(providerId: string, t: Translate): string {
   return t('provider.summary.realtimeModel');
 }
 
+function agentProviderName(provider: AppSettings['agentProvider'], t: Translate): string {
+  if (provider === 'deepseek') return t('settings.agentProvider.deepseekName');
+  if (provider === 'qwen') return t('settings.agentProvider.qwenName');
+  return t('settings.agentProvider.minimaxName');
+}
+
+function agentProviderHint(provider: AppSettings['agentProvider'], t: Translate): string {
+  if (provider === 'deepseek') return t('settings.agentProvider.deepseekHint');
+  if (provider === 'qwen') return t('settings.agentProvider.qwenHint');
+  return t('settings.agentProvider.minimaxHint');
+}
+
+function isValidQwenWorkspaceId(value: string): boolean {
+  return /^[A-Za-z0-9][A-Za-z0-9-]*$/.test(value.trim());
+}
+
 function policyLabel(policy: string | undefined, t: Translate): string {
   switch (policy) {
     case 'review':
@@ -131,6 +147,8 @@ export default function OnboardingApp() {
   const [showPlannerKey, setShowPlannerKey] = useState(false);
   const [deepseekKeyInput, setDeepseekKeyInput] = useState('');
   const [showDeepseekKey, setShowDeepseekKey] = useState(false);
+  const [qwenKeyInput, setQwenKeyInput] = useState('');
+  const [showQwenKey, setShowQwenKey] = useState(false);
 
   const savingRef = useRef(false);
   const envCheckBusyRef = useRef(false);
@@ -262,11 +280,13 @@ export default function OnboardingApp() {
   const selectedProvider = providers.find((provider) => provider.id === form.liveProvider);
   const isQwen = form.liveProvider === 'qwen';
   const isMock = form.liveProvider === 'mock';
-  const agentProviderName =
+  const selectedAgentProviderName = agentProviderName(form.agentProvider, t);
+  const agentModel =
     form.agentProvider === 'deepseek'
-      ? t('settings.agentProvider.deepseekName')
-      : t('settings.agentProvider.minimaxName');
-  const agentModel = form.agentProvider === 'deepseek' ? form.deepseekModel : form.plannerModel;
+      ? form.deepseekModel
+      : form.agentProvider === 'qwen'
+        ? form.qwenModel
+        : form.plannerModel;
 
   function update<K extends keyof AppSettings>(key: K, value: AppSettings[K]) {
     setForm((previous) => (previous ? { ...previous, [key]: value } : previous));
@@ -291,7 +311,12 @@ export default function OnboardingApp() {
 
   async function applySettings(
     nextForm: AppSettings,
-    secret?: { liveApiKey?: string; plannerApiKey?: string; deepseekApiKey?: string },
+    secret?: {
+      liveApiKey?: string;
+      plannerApiKey?: string;
+      deepseekApiKey?: string;
+      qwenApiKey?: string;
+    },
   ): Promise<SettingsSnapshot> {
     savingRef.current = true;
     setSaving(true);
@@ -312,6 +337,10 @@ export default function OnboardingApp() {
       if (secret?.deepseekApiKey) {
         setDeepseekKeyInput('');
         setShowDeepseekKey(false);
+      }
+      if (secret?.qwenApiKey) {
+        setQwenKeyInput('');
+        setShowQwenKey(false);
       }
       setSaveStage('ready');
       return next;
@@ -364,9 +393,19 @@ export default function OnboardingApp() {
     const hasPlannerKey =
       form.agentProvider === 'deepseek'
         ? snapshot.deepseekApiKeyConfigured || Boolean(deepseekKeyInput.trim())
-        : snapshot.plannerApiKeyConfigured || Boolean(plannerKeyInput.trim());
+        : form.agentProvider === 'qwen'
+          ? snapshot.qwenApiKeyConfigured || Boolean(qwenKeyInput.trim())
+          : snapshot.plannerApiKeyConfigured || Boolean(plannerKeyInput.trim());
     if (!hasPlannerKey) {
       return t('onboarding.error.pasteApiKey');
+    }
+    if (form.agentProvider === 'qwen') {
+      if (!form.liveWorkspaceId.trim()) {
+        return t('onboarding.error.workspaceId');
+      }
+      if (!isValidQwenWorkspaceId(form.liveWorkspaceId)) {
+        return t('settings.error.qwenWorkspaceInvalid');
+      }
     }
     return null;
   }
@@ -379,13 +418,21 @@ export default function OnboardingApp() {
       return;
     }
     try {
-      const secret: { liveApiKey?: string; plannerApiKey?: string; deepseekApiKey?: string } = {};
+      const secret: {
+        liveApiKey?: string;
+        plannerApiKey?: string;
+        deepseekApiKey?: string;
+        qwenApiKey?: string;
+      } = {};
       if (form.voiceMode === 'realtime') {
         const key = liveKeyInput.trim();
         if (key) secret.liveApiKey = key;
       } else if (form.agentProvider === 'deepseek') {
         const deepseekKey = deepseekKeyInput.trim();
         if (deepseekKey) secret.deepseekApiKey = deepseekKey;
+      } else if (form.agentProvider === 'qwen') {
+        const qwenKey = qwenKeyInput.trim();
+        if (qwenKey) secret.qwenApiKey = qwenKey;
       } else {
         const plannerKey = plannerKeyInput.trim();
         if (plannerKey) secret.plannerApiKey = plannerKey;
@@ -601,7 +648,7 @@ export default function OnboardingApp() {
                 role="radiogroup"
                 aria-label={t('settings.agentProvider.aria')}
               >
-                {(['minimax', 'deepseek'] as const).map((provider) => {
+                {(['minimax', 'deepseek', 'qwen'] as const).map((provider) => {
                   const active = form.agentProvider === provider;
                   return (
                     <button
@@ -616,21 +663,73 @@ export default function OnboardingApp() {
                       <span className="onboarding-policy-radio" aria-hidden="true" />
                       <span className="onboarding-policy-copy">
                         <span className="onboarding-policy-title">
-                          {provider === 'minimax'
-                            ? t('settings.agentProvider.minimaxName')
-                            : t('settings.agentProvider.deepseekName')}
+                          {agentProviderName(provider, t)}
                         </span>
                         <span className="onboarding-policy-description">
-                          {provider === 'minimax'
-                            ? t('settings.agentProvider.minimaxHint')
-                            : t('settings.agentProvider.deepseekHint')}
+                          {agentProviderHint(provider, t)}
                         </span>
                       </span>
                     </button>
                   );
                 })}
               </div>
-              {form.agentProvider === 'deepseek' ? (
+              {form.agentProvider === 'qwen' ? (
+                <>
+                  <Field
+                    label={t('settings.field.qwenApiKey')}
+                    hint={t('settings.field.qwenApiKeyHint')}
+                  >
+                    <div className="onboarding-secret-row">
+                      <input
+                        type={showQwenKey ? 'text' : 'password'}
+                        data-setting="qwenApiKey"
+                        value={qwenKeyInput}
+                        autoComplete="off"
+                        placeholder={
+                          snapshot.qwenApiKeyConfigured
+                            ? t('onboarding.field.apiKeyPlaceholderSaved')
+                            : t('onboarding.field.apiKeyPlaceholder')
+                        }
+                        onChange={(event) => setQwenKeyInput(event.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="onboarding-button secondary"
+                        data-action="toggle-qwen-api-key"
+                        onClick={() => setShowQwenKey((value) => !value)}
+                      >
+                        {showQwenKey ? t('common.hide') : t('common.show')}
+                      </button>
+                    </div>
+                  </Field>
+                  <Field
+                    label={t('settings.field.workspaceId')}
+                    hint={t('onboarding.field.qwenWorkspaceHint')}
+                  >
+                    <input
+                      type="text"
+                      data-setting="liveWorkspaceId"
+                      value={form.liveWorkspaceId}
+                      placeholder="ws-xxxxxxxx"
+                      autoComplete="off"
+                      spellCheck={false}
+                      onChange={(event) =>
+                        update('liveWorkspaceId', normalizeWorkspaceIdInput(event.target.value))
+                      }
+                    />
+                  </Field>
+                  <Field label={t('onboarding.field.region')}>
+                    <select
+                      data-setting="liveRegion"
+                      value={form.liveRegion}
+                      onChange={(event) => update('liveRegion', event.target.value)}
+                    >
+                      <option value="cn-beijing">{t('region.cnBeijing')}</option>
+                      <option value="cn-singapore">{t('region.cnSingapore')}</option>
+                    </select>
+                  </Field>
+                </>
+              ) : form.agentProvider === 'deepseek' ? (
                 <>
                   <Field
                     label={t('settings.field.deepseekApiKey')}
@@ -968,7 +1067,7 @@ export default function OnboardingApp() {
                 <span className="onboarding-summary-label">{t('onboarding.summary.mode')}</span>
                 <span className="onboarding-summary-value">
                   {form.voiceMode === 'agent'
-                    ? t('onboarding.summary.modeAgent', { provider: agentProviderName })
+                    ? t('onboarding.summary.modeAgent', { provider: selectedAgentProviderName })
                     : t('onboarding.summary.modeRealtime')}
                 </span>
               </div>
@@ -976,7 +1075,7 @@ export default function OnboardingApp() {
                 <span className="onboarding-summary-label">{t('onboarding.summary.model')}</span>
                 <span className="onboarding-summary-value ev-mono">
                   {form.voiceMode === 'agent'
-                    ? `${agentModel || t('onboarding.summary.defaultModel')} · ${t('onboarding.summary.speechStack', { provider: agentProviderName })}`
+                    ? `${agentModel || t('onboarding.summary.defaultModel')} · ${t('onboarding.summary.speechStack', { provider: selectedAgentProviderName })}`
                     : `${selectedProvider?.name ?? form.liveProvider} · ${
                         form.liveModel || t('onboarding.summary.defaultModel')
                       }`}

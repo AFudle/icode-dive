@@ -13,7 +13,9 @@ export type ActionFeedbackMode = 'auto' | 'full' | 'subtle' | 'off';
 
 export type VoiceMode = 'agent' | 'realtime';
 
-export type AgentProvider = 'minimax' | 'deepseek';
+export type AgentProvider = 'minimax' | 'deepseek' | 'qwen';
+
+export type QwenReasoningEffort = 'low' | 'medium' | 'xhigh';
 
 export interface AppSettings {
   version: 1;
@@ -33,6 +35,11 @@ export interface AppSettings {
   deepseekBaseUrl: string;
   deepseekModel: string;
   deepseekTtsVoice: string;
+  qwenModel: string;
+  qwenReasoningEffort: QwenReasoningEffort;
+  qwenAsrModel: string;
+  qwenTtsModel: string;
+  qwenTtsVoice: string;
   policy: PolicyMode;
   contentProtection: boolean;
   actionFeedback: ActionFeedbackMode;
@@ -52,6 +59,7 @@ export interface SettingsSnapshot {
   liveApiKeyConfigured: boolean;
   plannerApiKeyConfigured: boolean;
   deepseekApiKeyConfigured: boolean;
+  qwenApiKeyConfigured: boolean;
   dataDir?: string;
 }
 
@@ -60,6 +68,7 @@ export interface SaveSecretUpdate {
   liveApiKey?: string | null;
   plannerApiKey?: string | null;
   deepseekApiKey?: string | null;
+  qwenApiKey?: string | null;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -80,6 +89,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   deepseekBaseUrl: 'https://api.deepseek.com',
   deepseekModel: 'deepseek-flash',
   deepseekTtsVoice: 'stella',
+  qwenModel: 'qwen3.8-max',
+  qwenReasoningEffort: 'medium',
+  qwenAsrModel: 'qwen-audio-3.1-asr-flash',
+  qwenTtsModel: 'qwen-audio-3.1-tts-plus',
+  qwenTtsVoice: 'longanhuan_v3.1',
   policy: 'review',
   contentProtection: true,
   actionFeedback: 'auto',
@@ -90,7 +104,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
 const POLICY_MODES = new Set<PolicyMode>(['dry-run', 'review', 'auto']);
 const ACTION_FEEDBACK_MODES = new Set<ActionFeedbackMode>(['auto', 'full', 'subtle', 'off']);
 const VOICE_MODES = new Set<VoiceMode>(['agent', 'realtime']);
-const AGENT_PROVIDERS = new Set<AgentProvider>(['minimax', 'deepseek']);
+const AGENT_PROVIDERS = new Set<AgentProvider>(['minimax', 'deepseek', 'qwen']);
+const QWEN_REASONING_EFFORTS = new Set<QwenReasoningEffort>(['low', 'medium', 'xhigh']);
+const QWEN_WORKSPACE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
 
 export const ACTION_FEEDBACK_ARG_PREFIX = '--icode-dive-action-feedback=';
 
@@ -126,6 +142,19 @@ export function actionFeedbackFromArgv(argv: readonly string[]): ActionFeedbackM
 
 function asString(value: unknown, fallback: string): string {
   return typeof value === 'string' ? value : fallback;
+}
+
+export function normalizeQwenReasoningEffort(value: unknown): QwenReasoningEffort {
+  if (typeof value !== 'string') {
+    return DEFAULT_SETTINGS.qwenReasoningEffort;
+  }
+  const normalized = value.trim().toLowerCase();
+  if (normalized === 'high' || normalized === 'max') {
+    return 'xhigh';
+  }
+  return QWEN_REASONING_EFFORTS.has(normalized as QwenReasoningEffort)
+    ? (normalized as QwenReasoningEffort)
+    : DEFAULT_SETTINGS.qwenReasoningEffort;
 }
 
 function asBoolean(value: unknown, fallback: boolean): boolean {
@@ -178,6 +207,17 @@ export function normalizeSettings(raw: unknown): AppSettings {
       DEFAULT_SETTINGS.deepseekBaseUrl,
     deepseekModel: asString(input.deepseekModel, DEFAULT_SETTINGS.deepseekModel).trim(),
     deepseekTtsVoice: asString(input.deepseekTtsVoice, DEFAULT_SETTINGS.deepseekTtsVoice).trim(),
+    qwenModel: asString(input.qwenModel, DEFAULT_SETTINGS.qwenModel).trim() || DEFAULT_SETTINGS.qwenModel,
+    qwenReasoningEffort: normalizeQwenReasoningEffort(input.qwenReasoningEffort),
+    qwenAsrModel:
+      asString(input.qwenAsrModel, DEFAULT_SETTINGS.qwenAsrModel).trim() ||
+      DEFAULT_SETTINGS.qwenAsrModel,
+    qwenTtsModel:
+      asString(input.qwenTtsModel, DEFAULT_SETTINGS.qwenTtsModel).trim() ||
+      DEFAULT_SETTINGS.qwenTtsModel,
+    qwenTtsVoice:
+      asString(input.qwenTtsVoice, DEFAULT_SETTINGS.qwenTtsVoice).trim() ||
+      DEFAULT_SETTINGS.qwenTtsVoice,
     policy,
     contentProtection: asBoolean(input.contentProtection, DEFAULT_SETTINGS.contentProtection),
     actionFeedback: normalizeActionFeedback(input.actionFeedback, DEFAULT_SETTINGS.actionFeedback),
@@ -202,19 +242,32 @@ export function validateSettings(settings: AppSettings, locale: Locale = 'en'): 
     settings.ttsVoice.length > 128 ||
     settings.deepseekBaseUrl.length > 512 ||
     settings.deepseekModel.length > 128 ||
-    settings.deepseekTtsVoice.length > 128
+    settings.deepseekTtsVoice.length > 128 ||
+    settings.qwenModel.length > 128 ||
+    settings.qwenAsrModel.length > 128 ||
+    settings.qwenTtsModel.length > 128 ||
+    settings.qwenTtsVoice.length > 128
   ) {
     return translate(locale, 'settings.error.providerSettingsTooLong');
   }
   if (!Number.isFinite(settings.liveFps) || settings.liveFps <= 0 || settings.liveFps > 60) {
     return translate(locale, 'settings.error.liveFpsRange');
   }
+  const agentUsesQwen = settings.voiceMode === 'agent' && settings.agentProvider === 'qwen';
   if (settings.voiceMode === 'realtime') {
     if (!settings.liveProvider.trim()) {
       return translate(locale, 'settings.error.realtimeProviderRequired');
     }
-    if (settings.liveProvider === 'qwen' && !settings.liveWorkspaceId.trim()) {
+  }
+  const usesQwenWorkspace =
+    agentUsesQwen || (settings.voiceMode === 'realtime' && settings.liveProvider === 'qwen');
+  if (usesQwenWorkspace) {
+    const workspaceId = settings.liveWorkspaceId.trim();
+    if (!workspaceId) {
       return translate(locale, 'settings.error.qwenWorkspaceRequired');
+    }
+    if (!QWEN_WORKSPACE_PATTERN.test(workspaceId)) {
+      return translate(locale, 'settings.error.qwenWorkspaceInvalid');
     }
   }
   return null;

@@ -14,7 +14,9 @@ iCode Dive is a voice-first computer-use harness. The default Dive Bar path is
 push-to-talk: microphone audio -> transcription -> turn-based planner with
 policy-gated tools -> TTS playback. Agent mode uses one provider preset for all
 three stages: MiniMax by default (MiniMax M4 planner, `asr-1.0` STT, MiniMax
-TTS), or DeepSeek (experimental: `deepseek-flash` planner, DeepSeek ASR/TTS).
+TTS), DeepSeek (experimental: `deepseek-flash` planner, DeepSeek ASR/TTS), or
+Qwen (experimental quality-first: `qwen3.8-max` planner, Qwen Audio 3.1 ASR/TTS
+with one Bailian API key + Workspace ID + region).
 The earlier realtime path (Qwen-Omni-Realtime or Gemini Live) remains available as an
 optional session loop that handles microphone audio, spoken replies, optional
 active-window frames and tool calls in a single session. Electron is only a UI
@@ -37,7 +39,7 @@ JSON-RPC 2.0 over NDJSON stdio.
 │  voice agent        push-to-talk audio → STT │
 │                     → agent planner loop →   │
 │                     TTS → WebAudio           │
-│  planner / speech   MiniMax / DeepSeek       │
+│  planner / speech   MiniMax / DeepSeek / Qwen│
 │  execution core     tool call → policy →     │
 │                     approve → execute →      │
 │                     observe → verify         │
@@ -76,7 +78,7 @@ JSON-RPC 2.0 over NDJSON stdio.
   persistent panel. Settings → Model → Voice mode selects one session mode:
   **Agent** (default) records push-to-talk audio (`agent.audio` →
   `agent.audio.commit`), transcribes it, runs the planner/tool loop and plays
-  TTS audio from the selected MiniMax or DeepSeek preset; **Realtime** streams 16 kHz PCM16 continuously through
+  TTS audio from the selected MiniMax, DeepSeek or Qwen preset; **Realtime** streams 16 kHz PCM16 continuously through
   `live.audio` and plays provider audio. Both use AudioWorklet capture and
   WebAudio playback. A transient
   single caption bubble shows listening/thinking/acting/speaking state, a
@@ -159,11 +161,15 @@ JSON-RPC 2.0 over NDJSON stdio.
 - `sidecar/internal/agent` — turn-based agent session: planner calls, tool-call
   loop, terminal outcome and normalized events.
 - `sidecar/internal/planner` — planner contract, shared OpenAI-compatible Chat
-  Completions request/response mapping, and MiniMax M4 / DeepSeek Flash clients
-  (tool calls, images, reasoning history). DeepSeek's server-side tools are not
-  enabled; all tools stay in the harness.
+  Completions request/response mapping, and MiniMax M4 / DeepSeek Flash /
+  Qwen3.8-Max clients (tool calls, images, reasoning history). DeepSeek's
+  server-side tools and Qwen's provider-side search/tools are not enabled; all
+  tools stay in the harness.
+- `sidecar/internal/qwen` — workspace/region validation and endpoint helpers for
+  Alibaba Cloud Bailian's workspace-scoped Qwen endpoints.
 - `sidecar/internal/speech` — STT/TTS contracts, shared PCM16 WAV helper, MiniMax
-  `asr-1.0` / T2A clients and DeepSeek ASR/TTS clients (24 kHz PCM output).
+  `asr-1.0` / T2A clients, DeepSeek ASR/TTS clients and Qwen Audio ASR/TTS
+  clients (24 kHz PCM output).
 - `sidecar/internal/execution` — shared tool executor: validation, policy,
   approvals, target freshness, execution, verification and loop guards.
 - `sidecar/internal/session` — shared event, state, usage and error contract
@@ -345,7 +351,7 @@ modes share the same execution core, approval flow, journal and replay.
    emits live input transcripts, text deltas, PCM16 24 kHz spoken audio and/or
    tool calls. `live.text` remains available for programmatic text-only turns.
 3. **Plan and gate** — in Agent mode the selected planner (`MiniMax-M4` by
-   default, or DeepSeek `deepseek-flash`) runs the tool-call loop; final
+   default, or DeepSeek `deepseek-flash` / Qwen `qwen3.8-max`) runs the tool-call loop; final
    assistant text is synthesized to the selected provider's TTS. In Realtime
    mode the provider decides the next step directly. In both modes every tool
    call passes through the policy engine. Review approvals are delivered as
@@ -426,18 +432,20 @@ modes share the same execution core, approval flow, journal and replay.
 - The sidecar is a local child process speaking NDJSON over stdio, not a network
   service.
 - API keys are stored with OS secure storage and never written to settings, RPC
-  or logs; the main process passes the decrypted MiniMax, DeepSeek and optional
-  live/STT/TTS keys to the sidecar child only through its environment at launch.
-  `ICODE_DIVE_PLANNER_API_KEY` is used only for MiniMax; DeepSeek planner and
-  speech use `ICODE_DIVE_DEEPSEEK_API_KEY`. In Agent mode, push-to-talk audio
-  goes to the selected STT provider, the transcript plus tool results,
-  active-window screenshots and accessibility data goes to the selected planner
-  provider, and final assistant text goes to its TTS provider. In Realtime
-  mode, microphone audio and optional active-window frames go to the configured
-  realtime provider. The selected `voiceMode` and `agentProvider` are
-  UI/desktop state and never let the renderer choose arbitrary endpoints or
-  execute tools; DeepSeek server-side tools are disabled and DeepSeek is not a
-  Realtime provider.
+  or logs; the main process passes the decrypted MiniMax, DeepSeek, Qwen and
+  optional live/STT/TTS keys to the sidecar child only through its environment at
+  launch. `ICODE_DIVE_PLANNER_API_KEY` is used only for MiniMax; DeepSeek planner
+  and speech use `ICODE_DIVE_DEEPSEEK_API_KEY`; Qwen planner and speech use
+  `ICODE_DIVE_QWEN_API_KEY`. In Agent mode, push-to-talk audio goes to the
+  selected STT provider, the transcript plus tool results, active-window
+  screenshots and accessibility data goes to the selected planner provider, and
+  final assistant text goes to its TTS provider. In Realtime mode, microphone
+  audio and optional active-window frames go to the configured realtime
+  provider. The selected `voiceMode` and `agentProvider` are UI/desktop state and
+  never let the renderer choose arbitrary endpoints or execute tools; DeepSeek
+  server-side tools and Qwen provider-side search/tools are disabled. Qwen
+  workspace IDs are validated as hostname-safe labels and regions are
+  allow-listed before URL derivation. DeepSeek is not a Realtime provider.
 
 See [SECURITY.md](../SECURITY.md) and
 [What leaves your computer](https://icodehq.github.io/icode-dive/what-leaves-your-computer/).
