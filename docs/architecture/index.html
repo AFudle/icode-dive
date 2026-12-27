@@ -93,7 +93,7 @@
 │  execution core    tool call → policy →      │
 │                    approve → execute →       │
 │                    observe → verify          │
-│  optional realtime Qwen-Omni-Realtime,       │
+│  realtime mode     Qwen-Omni-Realtime,       │
 │                    Gemini Live, mock         │
 │  tools             observe, observe_region,  │
 │                    wait_for_change, plan,    │
@@ -130,7 +130,7 @@
     <li><b>Planner and speech</b> (<code>sidecar/internal/planner</code>, <code>internal/speech</code>) — shared OpenAI-compatible planner mapping with MiniMax <code>MiniMax-M4</code> (default), DeepSeek <code>deepseek-flash</code> and Qwen <code>qwen3.8-max</code> (experimental), MiniMax <code>asr-1.0</code> / DeepSeek / Qwen Audio ASR (PCM16 WAV wrapping) and MiniMax / DeepSeek / Qwen Audio TTS (24 kHz PCM). DeepSeek server-side tools and Qwen provider-side search/tools stay disabled.</li>
     <li><b>Shared execution core</b> (<code>sidecar/internal/execution</code>) — validation, policy, approvals, target freshness, execution, verification, loop guards and structured tool results shared by Agent and Realtime loops.</li>
     <li><b>Tools and policy</b> (<code>sidecar/internal/tools</code>, <code>policy</code>) — observation, coordinate actions, URL/app launch, mode evaluation, limits and approvals.</li>
-    <li><b>Optional realtime loop</b> (<code>sidecar/internal/live</code>) — session manager, Qwen-Omni-Realtime / Gemini Live / mock adapters, frame scheduler, context budget and runtime recorder.</li>
+    <li><b>Realtime mode loop</b> (<code>sidecar/internal/live</code>) — session manager, Qwen-Omni-Realtime / Gemini Live / mock adapters, frame scheduler, context budget and runtime recorder.</li>
     <li><b>The Orb for coding agents</b> — the active agent planner or realtime model captures visuals, produces a visible grounded prompt, requires voice confirmation, then hands Claude Code, Codex, Gemini CLI, Cursor, GitHub Copilot, Windsurf, Cline, Amp, Qwen Code, Goose, OpenCode and Pi a structured headless session.</li>
     <li><b>Desktop bridge</b> (<code>sidecar/internal/desktop</code>) — bridge interfaces, thumbnail/ROI diffing, geometry, Per-Monitor DPI mapping and native/mock implementations.</li>
     <li><b>Service and storage</b> (<code>internal/service</code>, <code>internal/store</code>) — agent/realtime session lifecycle, approvals, run history, JSONL journal and frames.</li>
@@ -138,7 +138,7 @@
   </ul>
 
   <h2>Platform layers</h2>
-  <p>The Go harness, agent loop, planner/speech clients, shared execution core, tools, policy, optional realtime session, storage and RPC layer are platform-neutral and CI-tested on Windows, Linux and macOS. Desktop bridges are per OS behind the bridge interfaces; Windows, Linux and macOS are equal targets. Native bridges exist for Windows (Win32), Linux (X11/XWayland via XTEST) and macOS (CoreGraphics/ApplicationServices). On Windows the Dive Bar is a tool window excluded from Alt+Tab, active-window observation stays read-only on shell surfaces such as the Alt+Tab/Task View switcher, Start and the taskbar, window frames use PrintWindow so own UI and overlapping windows never leak into captures, the shared pointer motion core eases the real pointer to click/scroll/drag targets (including a pre-drag glide) on Windows (GetCursorPos + SendInput), macOS (CGEventGetLocation + CoreGraphics) and Linux X11/XWayland (QueryPointer + XTEST) and cancels safely when the user moves the pointer or types on Windows; native Wayland falls back to a static halo. The Overlay draws click ripples, drag paths, scroll/widget and keyboard HUDs, target outlines, approval boxes and result marks (or an amber “You took over” pause mark) in click-through content-protected windows; Settings → Desktop &amp; Bridge chooses Follow system / Full / Subtle / Off AI action feedback. Packaging builds Windows NSIS, Linux AppImage and macOS DMG artifacts in CI; native Wayland capture and input are the remaining Linux bridge work.</p>
+  <p>The Go harness, Agent loop, Realtime session, planner/speech clients, shared execution core, tools, policy, storage and RPC layer are platform-neutral and CI-tested on Windows, Linux and macOS. Desktop bridges are per OS behind the bridge interfaces; Windows, Linux and macOS are equal targets. Native bridges exist for Windows (Win32), Linux (X11/XWayland via XTEST) and macOS (CoreGraphics/ApplicationServices). On Windows the Dive Bar is a tool window excluded from Alt+Tab, active-window observation stays read-only on shell surfaces such as the Alt+Tab/Task View switcher, Start and the taskbar, window frames use PrintWindow so own UI and overlapping windows never leak into captures, the shared pointer motion core eases the real pointer to click/scroll/drag targets (including a pre-drag glide) on Windows (GetCursorPos + SendInput), macOS (CGEventGetLocation + CoreGraphics) and Linux X11/XWayland (QueryPointer + XTEST) and cancels safely when the user moves the pointer or types on Windows; native Wayland falls back to a static halo. The Overlay draws click ripples, drag paths, scroll/widget and keyboard HUDs, target outlines, approval boxes and result marks (or an amber “You took over” pause mark) in click-through content-protected windows; Settings → Desktop &amp; Bridge chooses Follow system / Full / Subtle / Off AI action feedback. Packaging builds Windows NSIS, Linux AppImage and macOS DMG artifacts in CI; native Wayland capture and input are the remaining Linux bridge work.</p>
 
   <h2>Trust boundaries</h2>
   <ul>
@@ -146,7 +146,7 @@
     <li>Run folders and frame reads stay inside the local data directory; frame paths are validated before reading or revealing.</li>
     <li>Content protection excludes app windows from model screenshots and screen capture.</li>
     <li>The sidecar is a child process speaking NDJSON over stdio — not a network service.</li>
-    <li>API keys (MiniMax, DeepSeek, Qwen, STT/TTS and optional realtime) use OS secure storage and are stored separately; they are never written to <code>settings.json</code>, RPC or logs, and reach the sidecar only through its child environment.</li>
+    <li>API keys (MiniMax, DeepSeek, Qwen, realtime/STT/TTS) use OS secure storage and are stored separately; they are never written to <code>settings.json</code>, RPC or logs, and reach the sidecar only through its child environment.</li>
     <li>Agent mode sends push-to-talk audio to STT, the transcript plus tool results and active-window context to the selected planner, and final assistant text to its TTS provider (MiniMax by default, or experimental DeepSeek/Qwen); Realtime mode sends microphone audio and optional active-window frames to the configured Qwen/Gemini provider. Both share policy, approvals, verification and journal.</li>
   </ul>
 

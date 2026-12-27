@@ -1,13 +1,13 @@
 # iCode Dive architecture
 
-> **Agent harness (2026-12-24):** the product voice path is now the turn-based
+> **Agent harness (2026-12-24):** the default voice mode is the turn-based
 > agent harness over the shared execution core
 > (`internal/agent` + `internal/planner` + `internal/speech` +
-> `internal/execution`). The realtime voice path remains available as an
-> optional separate session loop using the same execution core. See
+> `internal/execution`). Realtime mode is a separate first-class session loop
+> using the same execution core. See
 > [`docs/adr/0001-turn-based-agent-harness.md`](adr/0001-turn-based-agent-harness.md).
-> The realtime sections below document the optional realtime path and the
-> shared components. The desktop picks one mode per session in Settings → Model
+> The realtime sections below document Realtime mode and the shared components.
+> The desktop picks one of the two voice modes per session in Settings → Model
 > (`voiceMode: "agent" | "realtime"`); modes are never mixed inside one session.
 
 iCode Dive is a voice-first computer-use harness. The default Dive Bar path is
@@ -17,8 +17,8 @@ three stages: MiniMax by default (MiniMax M4 planner, `asr-1.0` STT, MiniMax
 TTS), DeepSeek (experimental: `deepseek-flash` planner, DeepSeek ASR/TTS), or
 Qwen (experimental quality-first: `qwen3.8-max` planner, Qwen Audio 3.1 ASR/TTS
 with one Bailian API key + Workspace ID + region).
-The earlier realtime path (Qwen-Omni-Realtime or Gemini Live) remains available as an
-optional session loop that handles microphone audio, spoken replies, optional
+Realtime mode (Qwen-Omni-Realtime or Gemini Live) is a separate first-class
+session loop that handles microphone audio, spoken replies, optional
 active-window frames and tool calls in a single session. Electron is only a UI
 shell; the runtime lives in one Go sidecar. The boundary between them is
 JSON-RPC 2.0 over NDJSON stdio.
@@ -43,7 +43,7 @@ JSON-RPC 2.0 over NDJSON stdio.
 │  execution core     tool call → policy →     │
 │                     approve → execute →      │
 │                     observe → verify         │
-│  optional realtime  Qwen-Omni-Realtime,      │
+│  realtime mode      Qwen-Omni-Realtime,      │
 │                     Gemini Live, mock        │
 │  tools              observe, observe_region, │
 │                     wait_for_change, plan,   │
@@ -173,8 +173,8 @@ JSON-RPC 2.0 over NDJSON stdio.
 - `sidecar/internal/execution` — shared tool executor: validation, policy,
   approvals, target freshness, execution, verification and loop guards.
 - `sidecar/internal/session` — shared event, state, usage and error contract
-  aliased by the realtime path as `live.Event`.
-- `sidecar/internal/live` — optional realtime session manager, provider-neutral
+  aliased as `live.Event` for Realtime sessions.
+- `sidecar/internal/live` — realtime session manager, provider-neutral
   events, frame scheduler, tool bridge adapter over `internal/execution`,
   runtime recorder and offline mock provider.
 - `sidecar/internal/live/providers` — native WebSocket adapters for
@@ -255,7 +255,7 @@ JSON-RPC 2.0 over NDJSON stdio.
   a confirmation card with the original words, an editable final prompt, and
   captured active-window context, confirmed by voice or button and emitted as
   `live.event` `harness_choice` / `harness_status`. The agent planner and the
-  optional realtime model share the same dispatch tools. Workspace paths stay in the
+  Realtime model share the same dispatch tools. Workspace paths stay in the
   sidecar, the frame path stays local to the desktop UI, and the model only sees
   opaque IDs and short names. There is no task queue or
   worktree layer, and headless per-action approvals remain harness-owned. The
@@ -433,7 +433,7 @@ modes share the same execution core, approval flow, journal and replay.
   service.
 - API keys are stored with OS secure storage and never written to settings, RPC
   or logs; the main process passes the decrypted MiniMax, DeepSeek, Qwen and
-  optional live/STT/TTS keys to the sidecar child only through its environment at
+  realtime/STT/TTS keys to the sidecar child only through its environment at
   launch. `ICODE_DIVE_PLANNER_API_KEY` is used only for MiniMax; DeepSeek planner
   and speech use `ICODE_DIVE_DEEPSEEK_API_KEY`; Qwen planner and speech use
   `ICODE_DIVE_QWEN_API_KEY`. In Agent mode, push-to-talk audio goes to the
