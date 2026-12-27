@@ -259,6 +259,7 @@ export const en = {
   'settings.error.qwenWorkspaceRequired': 'Qwen requires a Workspace ID (starts with ws-).',
   'settings.error.qwenWorkspaceInvalid': 'Workspace ID may contain only letters, digits and hyphens.',
   'settings.error.inputDeviceIdTooLong': 'microphone device id is too long',
+  'settings.error.claudeBaseUrlInvalid': 'Claude base URL must be a valid http(s) URL.',
 
   // Onboarding
   'onboarding.step.model': 'Model',
@@ -310,7 +311,7 @@ export const en = {
   'onboarding.env.checkAll': 'Check all',
   'onboarding.env.platformBridge': 'Platform: {platform} · bridge: {bridge}',
   'onboarding.model.lead':
-    'Choose a voice mode and connect the matching model. Agent mode supports MiniMax, DeepSeek and Qwen; Realtime mode uses Qwen or Gemini.',
+    'Choose a voice mode and connect the matching model. Agent mode supports MiniMax, DeepSeek, Qwen and Claude (planner-only); Realtime mode uses Qwen or Gemini.',
   'onboarding.model.cardTitle': 'Realtime model (Qwen / Gemini)',
   'onboarding.model.optionalHint': 'Used in Realtime mode.',
   'onboarding.model.mockHint':
@@ -409,7 +410,7 @@ export const en = {
   'settings.mode.cardHint':
     'Choose how the Dive Bar talks and plans. Stop the active session before switching modes.',
   'settings.mode.aria': 'Voice mode',
-  'settings.mode.agentTitle': 'Agent (MiniMax / DeepSeek / Qwen)',
+  'settings.mode.agentTitle': 'Agent (MiniMax / DeepSeek / Qwen / Claude)',
   'settings.mode.agentHint':
     'Push-to-talk: speech → chosen planner with tools → spoken reply. Best for multi-step desktop tasks.',
   'settings.mode.realtimeTitle': 'Realtime (Qwen / Gemini)',
@@ -418,7 +419,7 @@ export const en = {
   'settings.model.cardTitle': 'Realtime model',
   'settings.planner.cardTitle': 'Voice agent provider',
   'settings.planner.cardHint':
-    'One provider preset covers the turn-based planner, speech-to-text and text-to-speech. Each provider uses its own API key stored in OS secure storage; Qwen also uses a Bailian Workspace ID.',
+    'One provider preset covers the turn-based planner, speech-to-text and text-to-speech. Each provider uses its own API key stored in OS secure storage; Qwen also uses a Bailian Workspace ID. Claude is planner-only and pairs with a chosen voice provider.',
   'settings.agentProvider.aria': 'Agent provider',
   'settings.agentProvider.choose': 'Choose a provider',
   'settings.agentProvider.minimaxName': 'MiniMax',
@@ -427,6 +428,8 @@ export const en = {
   'settings.agentProvider.deepseekHint': 'DeepSeek Flash planner + DeepSeek ASR/TTS (experimental)',
   'settings.agentProvider.qwenName': 'Qwen',
   'settings.agentProvider.qwenHint': 'Qwen3.8-Max planner + Qwen Audio 3.1 ASR/TTS (quality-first)',
+  'settings.agentProvider.claudeName': 'Claude',
+  'settings.agentProvider.claudeHint': 'Claude planner + choose MiniMax/Qwen/DeepSeek voice (experimental; adapter only, not live-verified)',
   'settings.field.plannerBaseUrl': 'MiniMax base URL',
   'settings.field.plannerBaseUrlHint': 'China platform: https://api.minimaxi.com/v1 · Global: https://api.minimax.io/v1',
   'settings.field.plannerModel': 'Planner model',
@@ -455,6 +458,25 @@ export const en = {
   'settings.field.qwenWorkspaceHint': 'Alibaba Cloud Bailian Workspace ID (starts with ws-). Used by the Qwen planner, ASR and TTS; shared with Qwen realtime.',
   'settings.field.qwenApiKey': 'Qwen API key',
   'settings.field.qwenApiKeyHint': 'Alibaba Cloud Bailian API key for Qwen planner, speech-to-text and text-to-speech. Stored separately from your other keys.',
+  'settings.field.claudeApiKey': 'Claude API key',
+  'settings.field.claudeApiKeyHint': 'Anthropic Console API key for the Claude planner. Claude Code sign-in cannot be used as an API key; stored separately from your other keys.',
+  'settings.field.claudeModel': 'Claude planner model',
+  'settings.field.claudeModelHint': 'Default: claude-opus-5-6 (1M context; requires 30-day data retention). Use claude-opus-5-5 for ZDR.',
+  'settings.field.claudeEffort': 'Claude effort',
+  'settings.field.claudeEffortHint': 'low · medium (default) · high · xhigh · max',
+  'settings.field.claudeBaseUrl': 'Claude API base URL',
+  'settings.field.claudeBaseUrlHint': 'Default: https://api.anthropic.com. A custom endpoint receives your Anthropic API key.',
+  'settings.field.speechProvider': 'Voice provider (STT/TTS)',
+  'settings.field.speechProviderHint': 'Claude handles planning only. Choose which provider transcribes your voice and speaks replies.',
+  'settings.speechProvider.minimaxOption': 'MiniMax (default, one key)',
+  'settings.speechProvider.qwenOption': 'Qwen Audio (quality-first; needs Workspace ID)',
+  'settings.speechProvider.deepseekOption': 'DeepSeek',
+  'settings.speechProvider.minimaxName': 'MiniMax',
+  'settings.speechProvider.qwenName': 'Qwen Audio',
+  'settings.speechProvider.deepseekName': 'DeepSeek',
+  'settings.claude.notLiveVerified': 'Claude is adapter-only and not live-verified yet; real API testing requires an Anthropic key.',
+  'settings.readiness.claudeKeyMissing': 'Add your Claude API key to continue.',
+  'settings.readiness.speechKeyMissing': 'Add credentials for the selected voice provider.',
   'settings.model.cardHint':
     'Realtime mode: one realtime model drives audio, optional active-window frames and policy-gated tool calls in a single continuous session.',
   'settings.model.stepChooseProvider': '1. Choose a provider',

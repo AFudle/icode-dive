@@ -32,10 +32,28 @@ const (
 	ProviderMiniMax  = "minimax"
 	ProviderDeepSeek = "deepseek"
 	ProviderQwen     = "qwen"
+	ProviderClaude   = "claude"
 )
 
-// ParseProvider normalizes an agent or speech provider preset id.
-func ParseProvider(raw string) (string, error) {
+// ParseAgentProvider normalizes an agent planner provider preset id.
+func ParseAgentProvider(raw string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", ProviderMiniMax:
+		return ProviderMiniMax, nil
+	case ProviderDeepSeek:
+		return ProviderDeepSeek, nil
+	case ProviderQwen:
+		return ProviderQwen, nil
+	case ProviderClaude:
+		return ProviderClaude, nil
+	default:
+		return "", fmt.Errorf("unknown provider %q (want minimax, deepseek, qwen, or claude)", raw)
+	}
+}
+
+// ParseSpeechProvider normalizes a speech-to-text/text-to-speech provider
+// preset id. Claude is planner-only and cannot be a speech provider.
+func ParseSpeechProvider(raw string) (string, error) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "", ProviderMiniMax:
 		return ProviderMiniMax, nil
@@ -44,22 +62,25 @@ func ParseProvider(raw string) (string, error) {
 	case ProviderQwen:
 		return ProviderQwen, nil
 	default:
-		return "", fmt.Errorf("unknown provider %q (want minimax, deepseek, or qwen)", raw)
+		return "", fmt.Errorf("unknown speech provider %q (want minimax, deepseek, or qwen)", raw)
 	}
 }
 
 // ResolveProviders resolves the agent provider and speech provider preset.
-// An empty speech provider follows the agent provider so a single provider
-// selection configures the full agent voice stack.
+// An empty speech provider follows the agent provider for full-stack presets;
+// Claude is planner-only, so it requires an explicit speech provider.
 func ResolveProviders(agentRaw, speechRaw string) (string, string, error) {
-	agent, err := ParseProvider(agentRaw)
+	agent, err := ParseAgentProvider(agentRaw)
 	if err != nil {
 		return "", "", fmt.Errorf("agent provider: %w", err)
 	}
 	if strings.TrimSpace(speechRaw) == "" {
+		if agent == ProviderClaude {
+			return "", "", fmt.Errorf("speech provider is required when agent provider is %s", ProviderClaude)
+		}
 		return agent, agent, nil
 	}
-	speech, err := ParseProvider(speechRaw)
+	speech, err := ParseSpeechProvider(speechRaw)
 	if err != nil {
 		return "", "", fmt.Errorf("speech provider: %w", err)
 	}
@@ -176,6 +197,13 @@ type Config struct {
 	QwenTTSModel        string        `json:"-"`
 	QwenTTSVoice        string        `json:"-"`
 
+	ClaudeBaseURL   string        `json:"-"`
+	ClaudeModel     string        `json:"-"`
+	ClaudeEffort    string        `json:"-"`
+	ClaudeMaxTokens int           `json:"-"`
+	ClaudeTimeout   time.Duration `json:"-"`
+	ClaudeAPIKeyEnv string        `json:"-"`
+
 	STTBaseURL   string        `json:"-"`
 	STTModel     string        `json:"-"`
 	STTLanguage  string        `json:"-"`
@@ -243,6 +271,13 @@ func Default() Config {
 		QwenASRModel:        "qwen-audio-3.1-asr-flash",
 		QwenTTSModel:        "qwen-audio-3.1-tts-plus",
 		QwenTTSVoice:        "longanhuan_v3.1",
+
+		ClaudeBaseURL:   "https://api.anthropic.com",
+		ClaudeModel:     "claude-opus-5-6",
+		ClaudeEffort:    "medium",
+		ClaudeMaxTokens: 64000,
+		ClaudeTimeout:   300 * time.Second,
+		ClaudeAPIKeyEnv: "ICODE_DIVE_CLAUDE_API_KEY",
 
 		STTBaseURL:   "https://api.minimax.io/v1",
 		STTModel:     "asr-1.0",

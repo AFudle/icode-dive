@@ -182,3 +182,33 @@ func TestSidecarRequiresQwenWorkspaceWhenSelected(t *testing.T) {
 		t.Fatalf("stderr = %q, want workspace error", stderr.String())
 	}
 }
+
+func TestSidecarStartsWithClaudeProviderPreset(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := run([]string{
+		"--bridge", "mock",
+		"--agent-provider", "claude",
+		"--speech-provider", "minimax",
+		"--claude-base-url", "http://127.0.0.1:1",
+		"--claude-model", "claude-opus-5-6",
+		"--claude-effort", "medium",
+		"--enable-mock-provider",
+	}, strings.NewReader(""), &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("exit code = %d, want 0; stderr=%s", code, stderr.String())
+	}
+}
+
+func TestSidecarRequiresSpeechProviderForClaude(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := run([]string{
+		"--bridge", "mock",
+		"--agent-provider", "claude",
+	}, strings.NewReader(""), &stdout, &stderr)
+	if code != 2 {
+		t.Fatalf("exit code = %d, want 2; stderr=%s", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "speech provider") {
+		t.Fatalf("stderr = %q, want speech provider error", stderr.String())
+	}
+}

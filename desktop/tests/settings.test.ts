@@ -7,9 +7,12 @@ import {
   DEFAULT_SETTINGS,
   actionFeedbackArgValue,
   actionFeedbackFromArgv,
+  effectiveSpeechProvider,
   normalizeActionFeedback,
+  normalizeClaudeEffort,
   normalizeQwenReasoningEffort,
   normalizeSettings,
+  normalizeSpeechProvider,
   parseActionFeedback,
   validateSettings,
 } from '../src/shared/settings';
@@ -36,14 +39,19 @@ test('default settings include language system and normalize missing fields', ()
   assert.equal(DEFAULT_SETTINGS.qwenAsrModel, 'qwen-audio-3.1-asr-flash');
   assert.equal(DEFAULT_SETTINGS.qwenTtsModel, 'qwen-audio-3.1-tts-plus');
   assert.equal(DEFAULT_SETTINGS.qwenTtsVoice, 'longanhuan_v3.1');
+  assert.equal(DEFAULT_SETTINGS.claudeBaseUrl, 'https://api.anthropic.com');
+  assert.equal(DEFAULT_SETTINGS.claudeModel, 'claude-opus-5-6');
+  assert.equal(DEFAULT_SETTINGS.claudeEffort, 'medium');
+  assert.equal(DEFAULT_SETTINGS.speechProvider, 'minimax');
   assert.deepEqual(normalizeSettings({}), DEFAULT_SETTINGS);
   assert.deepEqual(normalizeSettings(null), DEFAULT_SETTINGS);
 });
 
-test('agent provider defaults to MiniMax and accepts DeepSeek and Qwen', () => {
+test('agent provider defaults to MiniMax and accepts DeepSeek, Qwen and Claude', () => {
   assert.equal(normalizeSettings({}).agentProvider, 'minimax');
   assert.equal(normalizeSettings({ agentProvider: 'deepseek' }).agentProvider, 'deepseek');
   assert.equal(normalizeSettings({ agentProvider: 'qwen' }).agentProvider, 'qwen');
+  assert.equal(normalizeSettings({ agentProvider: 'claude' }).agentProvider, 'claude');
   assert.equal(normalizeSettings({ agentProvider: 'kimi' }).agentProvider, 'minimax');
   assert.equal(
     normalizeSettings({ deepseekBaseUrl: '   ' }).deepseekBaseUrl,
@@ -70,6 +78,25 @@ test('agent provider defaults to MiniMax and accepts DeepSeek and Qwen', () => {
   assert.equal(normalizeQwenReasoningEffort('max'), 'xhigh');
   assert.equal(normalizeQwenReasoningEffort('bogus'), 'medium');
   assert.equal(normalizeSettings({ qwenModel: '  ' }).qwenModel, 'qwen3.8-max');
+  const claude = normalizeSettings({
+    claudeBaseUrl: '  ',
+    claudeModel: ' claude-opus-5-5 ',
+    claudeEffort: 'xhigh',
+    speechProvider: 'qwen',
+  });
+  assert.equal(claude.claudeBaseUrl, 'https://api.anthropic.com');
+  assert.equal(claude.claudeModel, 'claude-opus-5-5');
+  assert.equal(claude.claudeEffort, 'xhigh');
+  assert.equal(claude.speechProvider, 'qwen');
+  assert.equal(normalizeClaudeEffort('high'), 'high');
+  assert.equal(normalizeClaudeEffort('bogus'), 'medium');
+  assert.equal(normalizeSpeechProvider('deepseek'), 'deepseek');
+  assert.equal(normalizeSpeechProvider('claude'), 'minimax');
+  assert.equal(effectiveSpeechProvider({ agentProvider: 'minimax', speechProvider: 'qwen' }), 'minimax');
+  assert.equal(effectiveSpeechProvider({ agentProvider: 'qwen', speechProvider: 'minimax' }), 'qwen');
+  assert.equal(effectiveSpeechProvider({ agentProvider: 'deepseek', speechProvider: 'qwen' }), 'deepseek');
+  assert.equal(effectiveSpeechProvider({ agentProvider: 'claude', speechProvider: 'qwen' }), 'qwen');
+  assert.equal(effectiveSpeechProvider({ agentProvider: 'claude', speechProvider: 'deepseek' }), 'deepseek');
 });
 
 test('legacy settings without language load with the default language', () => {
@@ -203,6 +230,34 @@ test('validateSettings reports localized validation errors', () => {
       liveWorkspaceId: '',
     }),
     null,
+  );
+  assert.equal(
+    validateSettings({ ...DEFAULT_SETTINGS, claudeBaseUrl: 'not a url' }),
+    'Claude base URL must be a valid http(s) URL.',
+  );
+  assert.equal(validateSettings({ ...DEFAULT_SETTINGS, claudeBaseUrl: 'ftp://example.com' }), 'Claude base URL must be a valid http(s) URL.');
+  const claudeWithMiniMax = {
+    ...DEFAULT_SETTINGS,
+    agentProvider: 'claude' as const,
+    speechProvider: 'minimax' as const,
+    liveWorkspaceId: '',
+  };
+  assert.equal(validateSettings(claudeWithMiniMax), null);
+  const claudeWithQwenNoWorkspace = {
+    ...claudeWithMiniMax,
+    speechProvider: 'qwen' as const,
+  };
+  assert.equal(
+    validateSettings(claudeWithQwenNoWorkspace),
+    'Qwen requires a Workspace ID (starts with ws-).',
+  );
+  assert.equal(
+    validateSettings({ ...claudeWithQwenNoWorkspace, liveWorkspaceId: 'ws-demo' }),
+    null,
+  );
+  assert.equal(
+    validateSettings({ ...claudeWithQwenNoWorkspace, liveWorkspaceId: 'ws bad' }),
+    'Workspace ID may contain only letters, digits and hyphens.',
   );
   const invalidFps = { ...DEFAULT_SETTINGS, liveFps: 0 };
   assert.equal(validateSettings(invalidFps, 'zh-CN'), 'liveFps 必须在 0 到 60 之间');
@@ -340,4 +395,47 @@ test('desktop sidecar args pass the selected agent provider and both provider pr
   assert.equal(qwenArgs[qwenArgs.indexOf('--qwen-tts-voice') + 1], 'longanhuan_v3.1');
   const qwenSnapshot = buildSettingsSnapshot(DEFAULT_SETTINGS, false, false, false, true);
   assert.equal(qwenSnapshot.qwenApiKeyConfigured, true);
+  assert.equal(qwenSnapshot.claudeApiKeyConfigured, false);
+  const claudeSnapshot = buildSettingsSnapshot(DEFAULT_SETTINGS, false, false, false, false, true);
+  assert.equal(claudeSnapshot.claudeApiKeyConfigured, true);
+
+  const claudeSettings = {
+    ...DEFAULT_SETTINGS,
+    agentProvider: 'claude' as const,
+    speechProvider: 'qwen' as const,
+    liveWorkspaceId: 'ws-demo',
+    liveRegion: 'cn-beijing',
+    claudeBaseUrl: 'https://proxy.example/anthropic',
+    claudeModel: 'claude-opus-5-5',
+    claudeEffort: 'xhigh' as const,
+  };
+  const claudeArgs = buildSidecarArgs({
+    settings: claudeSettings,
+    env: {},
+    dataDir: '/tmp/icode-dive',
+  });
+  assert.equal(claudeArgs[claudeArgs.indexOf('--agent-provider') + 1], 'claude');
+  assert.equal(claudeArgs[claudeArgs.indexOf('--speech-provider') + 1], 'qwen');
+  assert.equal(
+    claudeArgs[claudeArgs.indexOf('--claude-base-url') + 1],
+    'https://proxy.example/anthropic',
+  );
+  assert.equal(claudeArgs[claudeArgs.indexOf('--claude-model') + 1], 'claude-opus-5-5');
+  assert.equal(claudeArgs[claudeArgs.indexOf('--claude-effort') + 1], 'xhigh');
+  assert.equal(claudeArgs[claudeArgs.indexOf('--qwen-workspace-id') + 1], 'ws-demo');
+
+  const claudeMiniMaxArgs = buildSidecarArgs({
+    settings: {
+      ...DEFAULT_SETTINGS,
+      agentProvider: 'claude' as const,
+      speechProvider: 'minimax' as const,
+    },
+    env: {},
+    dataDir: '/tmp/icode-dive',
+  });
+  assert.equal(claudeMiniMaxArgs[claudeMiniMaxArgs.indexOf('--agent-provider') + 1], 'claude');
+  assert.equal(
+    claudeMiniMaxArgs[claudeMiniMaxArgs.indexOf('--speech-provider') + 1],
+    'minimax',
+  );
 });

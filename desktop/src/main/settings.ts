@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   DEFAULT_SETTINGS,
+  effectiveSpeechProvider,
   normalizeSettings,
   validateSettings,
   type AppSettings,
@@ -39,6 +40,7 @@ export function buildSettingsSnapshot(
   plannerApiKeyConfigured = false,
   deepseekApiKeyConfigured = false,
   qwenApiKeyConfigured = false,
+  claudeApiKeyConfigured = false,
 ): SettingsSnapshot {
   return {
     settings,
@@ -46,6 +48,7 @@ export function buildSettingsSnapshot(
     plannerApiKeyConfigured,
     deepseekApiKeyConfigured,
     qwenApiKeyConfigured,
+    claudeApiKeyConfigured,
   };
 }
 
@@ -64,6 +67,7 @@ export function buildSidecarArgs(options: {
   dataDir: string;
 }): string[] {
   const agentProvider = options.settings.agentProvider;
+  const speechProvider = effectiveSpeechProvider(options.settings);
   const args = [
     '--policy',
     options.settings.policy,
@@ -74,7 +78,7 @@ export function buildSidecarArgs(options: {
     '--agent-provider',
     agentProvider,
     '--speech-provider',
-    agentProvider,
+    speechProvider,
     '--enable-mock-provider',
   ];
   const plannerBaseUrl = options.settings.plannerBaseUrl.trim();
@@ -135,6 +139,18 @@ export function buildSidecarArgs(options: {
   const qwenTtsVoice = options.settings.qwenTtsVoice.trim();
   if (qwenTtsVoice) {
     args.push('--qwen-tts-voice', qwenTtsVoice);
+  }
+  const claudeBaseUrl = options.settings.claudeBaseUrl.trim();
+  if (claudeBaseUrl) {
+    args.push('--claude-base-url', claudeBaseUrl);
+  }
+  const claudeModel = options.settings.claudeModel.trim();
+  if (claudeModel) {
+    args.push('--claude-model', claudeModel);
+  }
+  const claudeEffort = options.settings.claudeEffort.trim();
+  if (claudeEffort) {
+    args.push('--claude-effort', claudeEffort);
   }
   return args;
 }

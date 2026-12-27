@@ -130,6 +130,7 @@ function createServices(): AppServices {
     getPlannerApiKey: () => settings.plannerApiKey(),
     getDeepSeekApiKey: () => settings.deepseekApiKey(),
     getQwenApiKey: () => settings.qwenApiKey(),
+    getClaudeApiKey: () => settings.claudeApiKey(),
     onStatus: (status: SidecarStatus) => {
       if (!status.alive) {
         live.handleRuntimeOffline();

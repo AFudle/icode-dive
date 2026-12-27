@@ -65,10 +65,10 @@ plus application errors:
 | `live.text` | Send typed user text to the active session: `sessionId`, `text`. Starts a model response in text-only sessions. |
 | `live.interrupt` | Interrupt the current model response/playback: `sessionId`. |
 | `live.stop` | End the active session and finalize the recorded run: `sessionId`. |
-| `agent.start` | Start one turn-based agent session: `planner` (registered planner id; `minimax` is registered at sidecar startup using `ICODE_DIVE_PLANNER_API_KEY`, `deepseek` using `ICODE_DIVE_DEEPSEEK_API_KEY`, and `qwen` when a Bailian Workspace ID or Qwen planner base override is configured, using `ICODE_DIVE_QWEN_API_KEY`; test harnesses may register `mock`), optional `model`, optional `instructions`. One active session across realtime and agent modes. Returns `sessionId`, `mode: "agent"`, `planner`, `model`, `state`. **Trust boundary:** planner requests send the transcript, tool results, active-window screenshots and accessibility data to the selected planner provider. DeepSeek server-side tools (web search, OCR, fetch) and Qwen provider-side search/tools (`enable_search`) are never enabled; the harness owns all tools and policy. Qwen workspace IDs are validated as hostname-safe labels and regions are allow-listed before workspace-scoped URL derivation. |
+| `agent.start` | Start one turn-based agent session: `planner` (registered planner id; `minimax` is registered at sidecar startup using `ICODE_DIVE_PLANNER_API_KEY`, `deepseek` using `ICODE_DIVE_DEEPSEEK_API_KEY`, `qwen` when a Bailian Workspace ID or Qwen planner base override is configured using `ICODE_DIVE_QWEN_API_KEY`, and experimental/adapter-only `claude` using `ICODE_DIVE_CLAUDE_API_KEY` — mock-tested only, not live-verified; test harnesses may register `mock`), optional `model`, optional `instructions`. One active session across realtime and agent modes. Returns `sessionId`, `mode: "agent"`, `planner`, `model`, `state`. **Trust boundary:** planner requests send the transcript, tool results, active-window screenshots and accessibility data to the selected planner provider. DeepSeek server-side tools (web search, OCR, fetch), Qwen provider-side search/tools (`enable_search`) and Claude provider-side tools are never enabled; the harness owns all tools and policy. Qwen workspace IDs are validated as hostname-safe labels and regions are allow-listed before workspace-scoped URL derivation; Claude ignores ambient `ANTHROPIC_*` credentials and uses only an explicit validated base URL. |
 | `agent.text` | Send typed user text to the active agent session: `sessionId`, `text`. Runs the planner/tool loop until final text, a terminal tool, or an error. (Internal/evaluation helper; the product voice path uses `agent.audio` + `agent.audio.commit`.) |
 | `agent.audio` | Append one push-to-talk microphone chunk to the active agent session: `sessionId`, `seq`, base64 16 kHz mono PCM16 `pcm`, `sampleRate`, `timestampMs`. Audio is buffered until commit; max 500 s / 50 MB. |
-| `agent.audio.commit` | End the current utterance: the sidecar converts buffered PCM to WAV, calls the configured speech-to-text endpoint, emits `state: "transcribing"` and submits the transcript to the agent planner loop. Returns `ok`, `sessionId`, `transcript`. The active speech provider is selected at sidecar startup with `--speech-provider minimax|deepseek|qwen` (empty follows `--agent-provider`, default `minimax`). MiniMax uses `asr-1.0` at `ICODE_DIVE_STT_BASE_URL` with `ICODE_DIVE_STT_API_KEY` (falling back to the MiniMax planner key); China keys need `https://api.minimaxi.com/v1`. DeepSeek uses `/v1/tools/asr` at the DeepSeek base URL with `ICODE_DIVE_DEEPSEEK_API_KEY` and accepts 16-bit PCM WAV or Ogg Opus (≤8 MiB, ≤120 s). Qwen uses `qwen-audio-3.1-asr-flash` at the workspace-scoped DashScope multimodal-generation endpoint with `ICODE_DIVE_QWEN_API_KEY`, the configured Bailian Workspace ID and region, and accepts 16-bit PCM WAV (≤300 s; base64 request bounded to 10 MiB). **Trust boundary:** microphone audio is sent to the configured speech-to-text provider. |
+| `agent.audio.commit` | End the current utterance: the sidecar converts buffered PCM to WAV, calls the configured speech-to-text endpoint, emits `state: "transcribing"` and submits the transcript to the agent planner loop. Returns `ok`, `sessionId`, `transcript`. The active speech provider is selected at sidecar startup with `--speech-provider minimax|deepseek|qwen` (empty follows `--agent-provider`, default `minimax`; `--agent-provider claude` requires an explicit speech provider). MiniMax uses `asr-1.0` at `ICODE_DIVE_STT_BASE_URL` with `ICODE_DIVE_STT_API_KEY` (falling back to the MiniMax planner key); China keys need `https://api.minimaxi.com/v1`. DeepSeek uses `/v1/tools/asr` at the DeepSeek base URL with `ICODE_DIVE_DEEPSEEK_API_KEY` and accepts 16-bit PCM WAV or Ogg Opus (≤8 MiB, ≤120 s). Qwen uses `qwen-audio-3.1-asr-flash` at the workspace-scoped DashScope multimodal-generation endpoint with `ICODE_DIVE_QWEN_API_KEY`, the configured Bailian Workspace ID and region, and accepts 16-bit PCM WAV (≤300 s; base64 request bounded to 10 MiB). **Trust boundary:** microphone audio is sent to the configured speech-to-text provider. |
 | `agent.interrupt` | Cancel the current agent planner/tool turn: `sessionId`. |
 | `agent.stop` | End the active agent session and finalize the recorded run: `sessionId`. |
 | `confirm.response` | Answer an approval request by single-use request ID (`requestId`, `allow`). |
@@ -86,13 +86,21 @@ execution core and approval flow.
 
 Agent provider presets are selected at sidecar startup (`--agent-provider` and
 `--speech-provider`) and exposed to the renderer as `agentProvider` in settings;
-the renderer passes that id as `agent.start.planner`. The sidecar always
-registers `minimax` and `deepseek` planners, and registers `qwen` when a Bailian
-Workspace ID (or Qwen planner base override) is configured. Their keys are
-separate: `ICODE_DIVE_PLANNER_API_KEY` for MiniMax,
-`ICODE_DIVE_DEEPSEEK_API_KEY` for DeepSeek (planner and DeepSeek speech), and
-`ICODE_DIVE_QWEN_API_KEY` for Qwen (planner and Qwen speech). A MiniMax key is
-never reused for DeepSeek or Qwen. Qwen planner/ASR/TTS also use the
+the renderer passes that id as `agent.start.planner`. The sidecar registers
+`minimax`, `deepseek` and experimental adapter-only `claude` planners, and
+registers `qwen` when a Bailian Workspace ID (or Qwen planner base override) is
+configured. `claude` requires an explicit `--speech-provider` (`minimax`,
+`deepseek` or `qwen`) because Claude has no STT/TTS. Their keys are separate:
+`ICODE_DIVE_PLANNER_API_KEY` for MiniMax, `ICODE_DIVE_DEEPSEEK_API_KEY` for
+DeepSeek (planner and DeepSeek speech), `ICODE_DIVE_QWEN_API_KEY` for Qwen
+(planner and Qwen speech), and `ICODE_DIVE_CLAUDE_API_KEY` for the Claude
+planner. A key is never reused across providers. The Claude adapter does not use
+ambient `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or `ANTHROPIC_BASE_URL`; the
+desktop passes `--claude-model` (default `claude-opus-5-6`), `--claude-effort`
+(default `medium`), `--claude-base-url` (default `https://api.anthropic.com`)
+and the sidecar validates them. Its request mapping (`--claude-max-tokens`
+64000 default, 300 s timeout) is mock-tested only and has not been verified
+against a live Anthropic endpoint. Qwen planner/ASR/TTS also use the
 `--qwen-workspace-id` (`ws-...`) and `--qwen-region` (`cn-beijing` default or
 `ap-southeast-1`); defaults are `qwen3.8-max`, `qwen-audio-3.1-asr-flash` and
 `qwen-audio-3.1-tts-plus` with voice `longanhuan_v3.1`, and the planner defaults
