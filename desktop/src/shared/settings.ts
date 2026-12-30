@@ -13,9 +13,13 @@ export type ActionFeedbackMode = 'auto' | 'full' | 'subtle' | 'off';
 
 export type VoiceMode = 'agent' | 'realtime';
 
-export type AgentProvider = 'minimax' | 'deepseek' | 'qwen';
+export type AgentProvider = 'minimax' | 'deepseek' | 'qwen' | 'claude';
+
+export type SpeechProvider = 'minimax' | 'deepseek' | 'qwen';
 
 export type QwenReasoningEffort = 'low' | 'medium' | 'xhigh';
+
+export type ClaudeEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
 export interface AppSettings {
   version: 1;
@@ -40,6 +44,10 @@ export interface AppSettings {
   qwenAsrModel: string;
   qwenTtsModel: string;
   qwenTtsVoice: string;
+  claudeBaseUrl: string;
+  claudeModel: string;
+  claudeEffort: ClaudeEffort;
+  speechProvider: SpeechProvider;
   policy: PolicyMode;
   contentProtection: boolean;
   actionFeedback: ActionFeedbackMode;
@@ -60,6 +68,7 @@ export interface SettingsSnapshot {
   plannerApiKeyConfigured: boolean;
   deepseekApiKeyConfigured: boolean;
   qwenApiKeyConfigured: boolean;
+  claudeApiKeyConfigured: boolean;
   dataDir?: string;
 }
 
@@ -69,6 +78,7 @@ export interface SaveSecretUpdate {
   plannerApiKey?: string | null;
   deepseekApiKey?: string | null;
   qwenApiKey?: string | null;
+  claudeApiKey?: string | null;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -94,6 +104,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   qwenAsrModel: 'qwen-audio-3.1-asr-flash',
   qwenTtsModel: 'qwen-audio-3.1-tts-plus',
   qwenTtsVoice: 'longanhuan_v3.1',
+  claudeBaseUrl: 'https://api.anthropic.com',
+  claudeModel: 'claude-opus-5-6',
+  claudeEffort: 'medium',
+  speechProvider: 'minimax',
   policy: 'review',
   contentProtection: true,
   actionFeedback: 'auto',
@@ -104,8 +118,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
 const POLICY_MODES = new Set<PolicyMode>(['dry-run', 'review', 'auto']);
 const ACTION_FEEDBACK_MODES = new Set<ActionFeedbackMode>(['auto', 'full', 'subtle', 'off']);
 const VOICE_MODES = new Set<VoiceMode>(['agent', 'realtime']);
-const AGENT_PROVIDERS = new Set<AgentProvider>(['minimax', 'deepseek', 'qwen']);
+const AGENT_PROVIDERS = new Set<AgentProvider>(['minimax', 'deepseek', 'qwen', 'claude']);
+const SPEECH_PROVIDERS = new Set<SpeechProvider>(['minimax', 'deepseek', 'qwen']);
 const QWEN_REASONING_EFFORTS = new Set<QwenReasoningEffort>(['low', 'medium', 'xhigh']);
+const CLAUDE_EFFORTS = new Set<ClaudeEffort>(['low', 'medium', 'high', 'xhigh', 'max']);
 const QWEN_WORKSPACE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
 
 export const ACTION_FEEDBACK_ARG_PREFIX = '--icode-dive-action-feedback=';
@@ -155,6 +171,42 @@ export function normalizeQwenReasoningEffort(value: unknown): QwenReasoningEffor
   return QWEN_REASONING_EFFORTS.has(normalized as QwenReasoningEffort)
     ? (normalized as QwenReasoningEffort)
     : DEFAULT_SETTINGS.qwenReasoningEffort;
+}
+
+export function normalizeClaudeEffort(value: unknown): ClaudeEffort {
+  if (typeof value !== 'string') {
+    return DEFAULT_SETTINGS.claudeEffort;
+  }
+  const normalized = value.trim().toLowerCase();
+  return CLAUDE_EFFORTS.has(normalized as ClaudeEffort)
+    ? (normalized as ClaudeEffort)
+    : DEFAULT_SETTINGS.claudeEffort;
+}
+
+export function normalizeSpeechProvider(value: unknown): SpeechProvider {
+  if (typeof value !== 'string') {
+    return DEFAULT_SETTINGS.speechProvider;
+  }
+  const normalized = value.trim().toLowerCase();
+  return SPEECH_PROVIDERS.has(normalized as SpeechProvider)
+    ? (normalized as SpeechProvider)
+    : DEFAULT_SETTINGS.speechProvider;
+}
+
+export function effectiveSpeechProvider(
+  settings: Pick<AppSettings, 'agentProvider' | 'speechProvider'>,
+): SpeechProvider {
+  if (settings.agentProvider === 'claude') {
+    return normalizeSpeechProvider(settings.speechProvider);
+  }
+  switch (settings.agentProvider) {
+    case 'qwen':
+      return 'qwen';
+    case 'deepseek':
+      return 'deepseek';
+    default:
+      return 'minimax';
+  }
 }
 
 function asBoolean(value: unknown, fallback: boolean): boolean {
@@ -218,6 +270,14 @@ export function normalizeSettings(raw: unknown): AppSettings {
     qwenTtsVoice:
       asString(input.qwenTtsVoice, DEFAULT_SETTINGS.qwenTtsVoice).trim() ||
       DEFAULT_SETTINGS.qwenTtsVoice,
+    claudeBaseUrl:
+      asString(input.claudeBaseUrl, DEFAULT_SETTINGS.claudeBaseUrl).trim() ||
+      DEFAULT_SETTINGS.claudeBaseUrl,
+    claudeModel:
+      asString(input.claudeModel, DEFAULT_SETTINGS.claudeModel).trim() ||
+      DEFAULT_SETTINGS.claudeModel,
+    claudeEffort: normalizeClaudeEffort(input.claudeEffort),
+    speechProvider: normalizeSpeechProvider(input.speechProvider),
     policy,
     contentProtection: asBoolean(input.contentProtection, DEFAULT_SETTINGS.contentProtection),
     actionFeedback: normalizeActionFeedback(input.actionFeedback, DEFAULT_SETTINGS.actionFeedback),
@@ -246,14 +306,30 @@ export function validateSettings(settings: AppSettings, locale: Locale = 'en'): 
     settings.qwenModel.length > 128 ||
     settings.qwenAsrModel.length > 128 ||
     settings.qwenTtsModel.length > 128 ||
-    settings.qwenTtsVoice.length > 128
+    settings.qwenTtsVoice.length > 128 ||
+    settings.claudeBaseUrl.length > 512 ||
+    settings.claudeModel.length > 128
   ) {
     return translate(locale, 'settings.error.providerSettingsTooLong');
   }
   if (!Number.isFinite(settings.liveFps) || settings.liveFps <= 0 || settings.liveFps > 60) {
     return translate(locale, 'settings.error.liveFpsRange');
   }
-  const agentUsesQwen = settings.voiceMode === 'agent' && settings.agentProvider === 'qwen';
+  try {
+    const claudeUrl = new URL(settings.claudeBaseUrl);
+    if (
+      (claudeUrl.protocol !== 'http:' && claudeUrl.protocol !== 'https:') ||
+      !claudeUrl.host
+    ) {
+      return translate(locale, 'settings.error.claudeBaseUrlInvalid');
+    }
+  } catch {
+    return translate(locale, 'settings.error.claudeBaseUrlInvalid');
+  }
+  const agentUsesQwen =
+    settings.voiceMode === 'agent' &&
+    (settings.agentProvider === 'qwen' ||
+      (settings.agentProvider === 'claude' && normalizeSpeechProvider(settings.speechProvider) === 'qwen'));
   if (settings.voiceMode === 'realtime') {
     if (!settings.liveProvider.trim()) {
       return translate(locale, 'settings.error.realtimeProviderRequired');

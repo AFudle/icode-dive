@@ -64,8 +64,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	clarifyModel := fs.String("clarify-model", envOrDefault("ICODE_DIVE_CLARIFY_MODEL", ""), "text model id for model-assisted clarification")
 	clarifyKeyEnv := fs.String("clarify-key-env", envOrDefault("ICODE_DIVE_CLARIFY_KEY_ENV", defaults.ClarifyAPIKeyEnv), "environment variable holding the clarification API key")
 	clarifyTimeout := fs.Duration("clarify-timeout", defaults.ClarifyTimeout, "clarification analyzer timeout")
-	agentProviderFlag := fs.String("agent-provider", envOrDefault("ICODE_DIVE_AGENT_PROVIDER", defaults.AgentProvider), "agent provider preset: minimax, deepseek, or qwen")
-	speechProviderFlag := fs.String("speech-provider", envOrDefault("ICODE_DIVE_SPEECH_PROVIDER", defaults.SpeechProvider), "speech provider preset: minimax, deepseek, or qwen (empty follows --agent-provider)")
+	agentProviderFlag := fs.String("agent-provider", envOrDefault("ICODE_DIVE_AGENT_PROVIDER", defaults.AgentProvider), "agent provider preset: minimax, deepseek, qwen, or claude")
+	speechProviderFlag := fs.String("speech-provider", envOrDefault("ICODE_DIVE_SPEECH_PROVIDER", defaults.SpeechProvider), "speech provider preset: minimax, deepseek, or qwen (empty follows --agent-provider; required for claude)")
 	plannerBaseURL := fs.String("planner-base-url", envOrDefault("ICODE_DIVE_PLANNER_BASE_URL", defaults.PlannerBaseURL), "MiniMax OpenAI-compatible planner base URL")
 	plannerModel := fs.String("planner-model", envOrDefault("ICODE_DIVE_PLANNER_MODEL", defaults.PlannerModel), "MiniMax turn-based planner model id")
 	plannerReasoningEffort := fs.String("planner-reasoning-effort", envOrDefault("ICODE_DIVE_PLANNER_REASONING_EFFORT", defaults.PlannerReasoningEffort), "MiniMax planner reasoning effort: low, medium, high, xhigh, or max")
@@ -91,6 +91,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	qwenASRModel := fs.String("qwen-asr-model", envOrDefault("ICODE_DIVE_QWEN_ASR_MODEL", defaults.QwenASRModel), "Qwen speech-to-text model id")
 	qwenTTSModel := fs.String("qwen-tts-model", envOrDefault("ICODE_DIVE_QWEN_TTS_MODEL", defaults.QwenTTSModel), "Qwen text-to-speech model id")
 	qwenTTSVoice := fs.String("qwen-tts-voice", envOrDefault("ICODE_DIVE_QWEN_TTS_VOICE", defaults.QwenTTSVoice), "Qwen text-to-speech voice id")
+	claudeBaseURL := fs.String("claude-base-url", envOrDefault("ICODE_DIVE_CLAUDE_BASE_URL", defaults.ClaudeBaseURL), "Claude Anthropic API base URL")
+	claudeModel := fs.String("claude-model", envOrDefault("ICODE_DIVE_CLAUDE_MODEL", defaults.ClaudeModel), "Claude planner model id")
+	claudeEffort := fs.String("claude-effort", envOrDefault("ICODE_DIVE_CLAUDE_EFFORT", defaults.ClaudeEffort), "Claude effort: low, medium, high, xhigh, or max")
+	claudeMaxTokens := fs.Int("claude-max-tokens", envOrDefaultInt("ICODE_DIVE_CLAUDE_MAX_TOKENS", defaults.ClaudeMaxTokens), "Claude planner max output tokens")
+	claudeTimeout := fs.Duration("claude-timeout", defaults.ClaudeTimeout, "Claude planner request timeout")
+	claudeKeyEnv := fs.String("claude-key-env", envOrDefault("ICODE_DIVE_CLAUDE_KEY_ENV", defaults.ClaudeAPIKeyEnv), "environment variable holding the Anthropic API key for Claude")
 	sttBaseURL := fs.String("stt-base-url", envOrDefault("ICODE_DIVE_STT_BASE_URL", envOrDefault("ICODE_DIVE_PLANNER_BASE_URL", defaults.STTBaseURL)), "MiniMax speech-to-text base URL")
 	sttModel := fs.String("stt-model", envOrDefault("ICODE_DIVE_STT_MODEL", defaults.STTModel), "MiniMax speech-to-text model id")
 	sttLanguage := fs.String("stt-language", envOrDefault("ICODE_DIVE_STT_LANGUAGE", defaults.STTLanguage), "optional MiniMax speech-to-text language (BCP-47; empty auto-detects)")
@@ -132,7 +138,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "clarification config error: %v\n", err)
 		return 2
 	}
-	if *groundingTimeout <= 0 || *clarifyTimeout <= 0 || *plannerTimeout <= 0 || *deepseekTimeout <= 0 || *qwenTimeout <= 0 || *sttTimeout <= 0 || *ttsTimeout <= 0 {
+	if *groundingTimeout <= 0 || *clarifyTimeout <= 0 || *plannerTimeout <= 0 || *deepseekTimeout <= 0 || *qwenTimeout <= 0 || *claudeTimeout <= 0 || *sttTimeout <= 0 || *ttsTimeout <= 0 {
 		fmt.Fprintln(stderr, "model request timeouts must be positive")
 		return 2
 	}
@@ -146,6 +152,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	if *qwenMaxTokens <= 0 {
 		fmt.Fprintln(stderr, "qwen-max-tokens must be positive")
+		return 2
+	}
+	if *claudeMaxTokens <= 0 {
+		fmt.Fprintln(stderr, "claude-max-tokens must be positive")
 		return 2
 	}
 	if *ttsSampleRate <= 0 {
@@ -219,6 +229,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	cfg.QwenASRModel = strings.TrimSpace(*qwenASRModel)
 	cfg.QwenTTSModel = strings.TrimSpace(*qwenTTSModel)
 	cfg.QwenTTSVoice = strings.TrimSpace(*qwenTTSVoice)
+	cfg.ClaudeBaseURL = strings.TrimSpace(*claudeBaseURL)
+	cfg.ClaudeModel = strings.TrimSpace(*claudeModel)
+	cfg.ClaudeEffort = strings.TrimSpace(*claudeEffort)
+	cfg.ClaudeMaxTokens = *claudeMaxTokens
+	cfg.ClaudeTimeout = *claudeTimeout
+	cfg.ClaudeAPIKeyEnv = strings.TrimSpace(*claudeKeyEnv)
 	qwenRegionNormalized, qwenRegionErr := qwen.NormalizeRegion(*qwenRegion)
 	if qwenRegionErr != nil {
 		fmt.Fprintf(stderr, "qwen config error: %v\n", qwenRegionErr)
@@ -290,6 +306,19 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 2
 	}
 	svc.RegisterAgentPlanner(config.ProviderDeepSeek, deepseekPlanner)
+	claudePlanner, claudeErr := planner.NewClaude(planner.ClaudeConfig{
+		BaseURL:   cfg.ClaudeBaseURL,
+		Model:     cfg.ClaudeModel,
+		APIKey:    os.Getenv(cfg.ClaudeAPIKeyEnv),
+		Effort:    cfg.ClaudeEffort,
+		MaxTokens: cfg.ClaudeMaxTokens,
+		Timeout:   cfg.ClaudeTimeout,
+	})
+	if claudeErr != nil {
+		fmt.Fprintf(stderr, "claude planner config error: %v\n", claudeErr)
+		return 2
+	}
+	svc.RegisterAgentPlanner(config.ProviderClaude, claudePlanner)
 	if cfg.QwenWorkspaceID != "" || cfg.QwenBaseURL != "" {
 		qwenPlanner, qwenErr := planner.NewQwen(planner.QwenConfig{
 			WorkspaceID:     cfg.QwenWorkspaceID,
