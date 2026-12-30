@@ -82,7 +82,7 @@ The design is documented in [README.md](README.md#security-and-trust-boundaries)
 - **Approvals are single-use and time-bounded.** A reply cannot approve a different
   action or replay an earlier approval.
 - **Keys use OS secure storage.** DPAPI on Windows, Keychain on macOS, OS keyring on
-  Linux. Planner, STT, TTS and optional realtime keys are not written to
+  Linux. Planner, STT, TTS and realtime keys are not written to
   `settings.json`, returned through RPC, rendered back into the UI or written to
   logs; the main process passes them to the local sidecar only through its child
   environment. MiniMax (`ICODE_DIVE_PLANNER_API_KEY`), DeepSeek

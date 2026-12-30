@@ -266,14 +266,14 @@ Client ←─SRTP audio/video tracks + DataChannel events──→ provider</cod
     <li><b>Access and compliance</b>: regional availability, Workspace/Key requirements, network stability, data flow</li>
   </ol>
 
-  <h2 id="icode">10. Why iCode Dive uses a turn-based agent by default (and keeps Realtime as an option)</h2>
-  <p>iCode Dive is a voice-first computer-use harness: Electron is only a UI shell, and a Go sidecar owns sessions, tools, policy, approvals, desktop bridges, logs and replay. Our default <b>Agent mode</b> separates the voice front-end (push-to-talk STT and TTS) from a turn-based planner with tool calls, because today's strongest computer-use planners are turn-based rather than realtime. The optional <b>Realtime mode</b> keeps a single Qwen-Omni-Realtime or Gemini Live session for low-latency continuous voice:</p>
+  <h2 id="icode">10. iCode Dive's two voice modes: turn-based Agent and Realtime</h2>
+  <p>iCode Dive is a voice-first computer-use harness: Electron is only a UI shell, and a Go sidecar owns sessions, tools, policy, approvals, desktop bridges, logs and replay. Our default <b>Agent mode</b> separates the voice front-end (push-to-talk STT and TTS) from a turn-based planner with tool calls, because today's strongest computer-use planners are turn-based rather than realtime. The <b>Realtime mode</b> keeps a single Qwen-Omni-Realtime or Gemini Live session for low-latency continuous voice:</p>
   <pre><code>Dive Bar (push-to-talk or continuous voice)
         │ JSON-RPC over NDJSON stdio
         ▼
 Go sidecar
   ├─ Agent mode (default): MiniMax (or experimental DeepSeek/Qwen) STT → planner → TTS
-  ├─ Realtime mode (optional): Qwen-Omni-Realtime / Gemini Live / Mock
+  ├─ Realtime mode: Qwen-Omni-Realtime / Gemini Live / Mock
   ├─ shared execution core: tool call → policy → approval → execute → observe → verify
   └─ runtime: run.json / journal.jsonl recording
         │

@@ -437,7 +437,7 @@ export const zhCN: Record<MessageKey, string> = {
   'settings.field.qwenApiKey': 'Qwen API Key',
   'settings.field.qwenApiKeyHint': '用于 Qwen planner、语音转写和语音合成的阿里云百炼 API key，与其他 key 分开保存。',
   'settings.model.cardHint':
-    '可选实时路径：一个实时模型驱动音频、可选的活动窗口画面以及受策略约束的工具调用。仅在语音模式为实时时使用。',
+    '实时模式：一个实时模型在单个持续会话中驱动音频、可选的活动窗口画面以及受策略约束的工具调用。',
   'settings.model.stepChooseProvider': '1. 选择提供商',
   'settings.model.howToConnect': '如何连接 {name}',
   'settings.model.stepMock1': '内置离线提供商，用于开发和冒烟测试。',

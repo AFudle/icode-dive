@@ -312,7 +312,7 @@ export const en = {
   'onboarding.model.lead':
     'Choose a voice mode and connect the matching model. Agent mode supports MiniMax, DeepSeek and Qwen; Realtime mode uses Qwen or Gemini.',
   'onboarding.model.cardTitle': 'Realtime model (Qwen / Gemini)',
-  'onboarding.model.optionalHint': 'Used when voice mode is Realtime.',
+  'onboarding.model.optionalHint': 'Used in Realtime mode.',
   'onboarding.model.mockHint':
     'Mock Live is built in for offline testing — no credentials or network needed.',
   'onboarding.demo.title': 'Try the demo without an API key',
@@ -456,7 +456,7 @@ export const en = {
   'settings.field.qwenApiKey': 'Qwen API key',
   'settings.field.qwenApiKeyHint': 'Alibaba Cloud Bailian API key for Qwen planner, speech-to-text and text-to-speech. Stored separately from your other keys.',
   'settings.model.cardHint':
-    'Optional realtime path: one realtime model drives audio, optional active-window frames and policy-gated tool calls. Used when Voice mode is Realtime.',
+    'Realtime mode: one realtime model drives audio, optional active-window frames and policy-gated tool calls in a single continuous session.',
   'settings.model.stepChooseProvider': '1. Choose a provider',
   'settings.model.howToConnect': 'How to connect {name}',
   'settings.model.stepMock1': 'Built-in offline provider for development and smoke tests.',
